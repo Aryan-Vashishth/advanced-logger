@@ -1,7 +1,8 @@
 {
   "name": "@void.01/advanced-logger",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Self-contained logger for Playwright/TypeScript. Port of VOID core.logging.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Aryan-Vashishth/advanced-logger.git"

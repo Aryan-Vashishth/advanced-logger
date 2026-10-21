@@ -303,3 +303,7 @@ From a clone of this repository:
 - Caller frames from the logger's own folder are excluded by path. Java excluded frames by method-name prefix (`log`, `info`, ...), which also hides user methods such as `login()`; that is not reproduced.
 - No file rotation or gzip archives.
 - Added: secret redaction in fields/tables, JSONL sink, custom sinks (`addSink`), in-memory capture, Playwright fixture with log attachment, per-worker files, run-based retention, worker and test prefixes on the console.
+
+## License
+
+[MIT](LICENSE)

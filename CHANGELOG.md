@@ -2,11 +2,17 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
-## [Unreleased]
+## [0.4.1] - 2026-10-21
+
+First release under the new name, now with an MIT license.
 
 ### Changed
 
 - **The package is renamed to `@void.01/advanced-logger`.** Versions up to 0.4.0 were published as `@aryan-vashishth/advanced-logger`. To switch, uninstall the old package, install the new one, and change imports to `@void.01/advanced-logger` and `@void.01/advanced-logger/playwright`. The API and output are unchanged.
+
+### Added
+
+- MIT license: a `LICENSE` file and `"license": "MIT"` in `package.json`.
 
 ## [0.4.0] - 2026-10-16
 
@@ -102,6 +108,7 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - `initRun()` to share one run id across Playwright workers via `VOID_RUN_ID` / `VOID_RUN_DATE`.
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
+[0.4.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.3.0
 [0.2.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.2.0
