@@ -29,6 +29,23 @@ export interface LogEvent {
   testTitle?: string;
   /** Set on a rendered table's event: its rows as data, for the CSV/JSON attachment sink and custom sinks. */
   table?: TableData;
+  /** Set on the events of an infoLogsCharLimit cut, so the trace files can treat them differently (see Truncation). */
+  truncation?: Truncation;
+}
+
+/**
+ * One over-limit INFO log becomes three events. full-trace and the other sinks write all three. partial-trace and
+ * debug-trace skip the per-log WARN and instead write `notice` once per file (and limit); debug-trace also writes the
+ * cut line with its full text and skips the DEBUG copy.
+ */
+export interface Truncation {
+  /** 'cut': the shortened INFO line. 'warn': its per-log WARN. 'copy': the full-text DEBUG copy. */
+  part: 'cut' | 'warn' | 'copy';
+  limit: number;
+  /** On 'cut': the original, untruncated message. */
+  full?: string;
+  /** On 'cut': the one-time WARN text for partial-trace and debug-trace. */
+  notice?: string;
 }
 
 /** A rendered table as data. Values are already redacted by key (at any depth); never truncated. */
@@ -113,6 +130,10 @@ export const consoleSink: Sink = {
 // -- Files -------------------------------------------------------------------
 
 type FileKind = 'debug-trace' | 'partial-trace' | 'full-trace';
+
+/** File name prefix per kind. The folder already names the kind, so the file name is short: `FT-<runId>-<worker>.log`. */
+const FILE_PREFIX: Record<FileKind | 'jsonl', string> = { 'partial-trace': 'PT', 'debug-trace': 'DT', 'full-trace': 'FT', jsonl: 'JL' };
+
 const FD_CACHE = new Map<string, number>();
 
 function fdFor(file: string): number {
@@ -184,11 +205,12 @@ function pruneSpec(kind: PruneKind): PruneSpec {
       byFileCount: false,
     };
   }
-  // <kind>-<runId>-<worker>.<ext>
+  // <prefix>-<runId>-<worker>.<ext>; names before 0.5.0 used the whole kind (`full-trace-...`) and are still pruned.
+  const prefix = `(?:${FILE_PREFIX[kind]}|${kind})`;
   return {
     dir: [kind],
-    own: new RegExp(`^${kind}-.+\\.(log|jsonl)$`),
-    run: new RegExp(`^${kind}-(.+)-(?:main|w\\d+)\\.(?:log|jsonl)$`),
+    own: new RegExp(`^${prefix}-.+\\.(log|jsonl)$`),
+    run: new RegExp(`^${prefix}-(.+)-(?:main|w\\d+)\\.(?:log|jsonl)$`),
     perWorkerFolders: false,
     byFileCount: true,
   };
@@ -280,6 +302,7 @@ function pruneOnce(cfg: LogConfig, kind: PruneKind): void {
 
 export function closeAllFiles(): void {
   PRUNED.clear();
+  NOTICED.clear();
   RUN_ID_WARNED = false;
   for (const fd of FD_CACHE.values()) {
     try {
@@ -295,7 +318,7 @@ export function traceFilePath(cfg: LogConfig, kind: FileKind | 'jsonl', ext = 'l
   warnIfRunIdMissing();
   const { runId, runDate } = getRun();
   const w = workerLabel();
-  return path.join(cfg.logDir, runDate, kind, `${kind}-${runId}-${w}.${ext}`);
+  return path.join(cfg.logDir, runDate, kind, `${FILE_PREFIX[kind]}-${runId}-${w}.${ext}`);
 }
 
 // -- Table attachments (CSV + JSON, files.tables) -----------------------------
@@ -316,7 +339,7 @@ export function headingSlug(heading: string): string {
 
 /**
  * The next table's attachment name, `<runId>-<worker>/<NNN>-<heading>`, or undefined when files.tables is off.
- * The folder `<runId>-<worker>` is the part every trace file of this worker shares (`<kind>-<runId>-<worker>.log`),
+ * The folder `<runId>-<worker>` is the part every trace file of this worker shares (`<PT|DT|FT>-<runId>-<worker>.log`),
  * so each parent log has its own folder. NNN counts tables in this process; a number whose file already exists
  * (another process with the same run id and worker label) is skipped rather than overwritten.
  */
@@ -425,16 +448,33 @@ function fileSink(kind: FileKind, enabled: (cfg: LogConfig) => boolean, rootOnly
   };
 }
 
-export const partialTraceSink = fileSink('partial-trace', (c) => c.files.partialTrace, true, (ev, cfg) =>
-  splitLines(ev.message).map((l) => body(ev, cfg, l)),
-);
+/** `<file>|<limit>` pairs whose one-time truncation notice is written. Reset by closeAllFiles(). */
+const NOTICED = new Set<string>();
 
-export const debugTraceSink = fileSink('debug-trace', (c) => c.files.debugTrace, false, (ev, cfg) =>
-  splitLines(ev.message).map((l, i) => {
+/** The truncation notice as a WARN line, the first time this file sees a cut at this limit; otherwise nothing. */
+function truncationNotice(ev: LogEvent, cfg: LogConfig, kind: FileKind): string[] {
+  const t = ev.truncation!;
+  const key = `${traceFilePath(cfg, kind)}|${t.limit}`;
+  if (NOTICED.has(key)) return [];
+  NOTICED.add(key);
+  return splitLines(t.notice!).map((l) => body({ ...ev, label: 'WARN' }, cfg, l));
+}
+
+export const partialTraceSink = fileSink('partial-trace', (c) => c.files.partialTrace, true, (ev, cfg) => {
+  if (ev.truncation?.part === 'warn') return [];
+  const lines = splitLines(ev.message).map((l) => body(ev, cfg, l));
+  return ev.truncation?.part === 'cut' ? [...truncationNotice(ev, cfg, 'partial-trace'), ...lines] : lines;
+});
+
+export const debugTraceSink = fileSink('debug-trace', (c) => c.files.debugTrace, false, (ev, cfg) => {
+  const part = ev.truncation?.part;
+  if (part === 'warn' || part === 'copy') return [];
+  const lines = splitLines(part === 'cut' ? ev.truncation!.full! : ev.message).map((l, i) => {
     const b = body(ev, cfg, l);
     return i === 0 && ev.caller ? b + cfg.segmentDivider + ev.caller : b;
-  }),
-);
+  });
+  return part === 'cut' ? [...truncationNotice(ev, cfg, 'debug-trace'), ...lines] : lines;
+});
 
 export const fullTraceSink = fileSink('full-trace', (c) => c.files.fullTrace, false, (ev, cfg) =>
   splitLines(ev.message).map((l) => {

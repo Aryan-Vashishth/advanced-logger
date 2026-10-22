@@ -79,7 +79,7 @@ describe('table attachments: where and what', () => {
     expect(attachments('csv')[0]).toMatch(/^run1-w3\/\d{3}-users-roles\.csv$/);
     expect(attachments('json')[0]).toMatch(/^run1-w3\/\d{3}-users-roles\.json$/);
     const traceName = fs.readdirSync(path.join(tmp, DAY, 'partial-trace'))[0]!;
-    expect(traceName).toBe('partial-trace-run1-w3.log'); // its folder is this file's <runId>-<worker>
+    expect(traceName).toBe('PT-run1-w3.log'); // its folder is this file's <runId>-<worker>
   });
 
   it('eachWorker_getsItsOwnFolder', () => {

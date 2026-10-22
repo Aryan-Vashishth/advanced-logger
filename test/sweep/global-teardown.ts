@@ -73,7 +73,7 @@ export default async function globalTeardown(): Promise<void> {
   const traceIds = new Set(
     files
       .filter((f) => kindOf(f) === 'partial-trace')
-      .map((f) => /^partial-trace-(.+-(?:main|w\d+))\.log$/.exec(path.basename(f))?.[1]),
+      .map((f) => /^PT-(.+-(?:main|w\d+))\.log$/.exec(path.basename(f))?.[1]),
   );
   const orphans = [...csvs, ...jsons].filter((f) => {
     const id = path.basename(path.dirname(f)); // the per-parent-log folder: <runId>-<worker>

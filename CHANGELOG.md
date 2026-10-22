@@ -2,6 +2,23 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
+## [0.5.0] - 2026-10-22
+
+Quieter truncation warnings in the trace files, full text in `debug-trace`, a tree or table form for every action, and shorter log file names. **Trace file names change** (`FT-...` instead of `full-trace-...`) and **`debug-trace` no longer truncates INFO logs**.
+
+### Changed
+
+- **`infoLogsCharLimit` warnings in `partial-trace` and `debug-trace`.** Instead of a WARN after every cut log, each file now gets one general WARN before its first cut line: "Some INFO logs exceed the N char limit. Any INFO log longer than N chars is truncated on the console and in partial-trace. Refer to debug-trace for the full text." It is repeated only if the limit changes.
+- **`debug-trace` no longer truncates.** An over-limit INFO log is written once at full length with its own label, instead of the cut line followed by a DEBUG copy.
+- The console, `full-trace`, JSONL and the Playwright attachment are unchanged: cut line, per-log WARN and DEBUG copy for every over-limit log.
+- **Shorter log file names.** The folder already names the kind, so files are now `PT-<runId>-<worker>.log` (partial-trace), `DT-...` (debug-trace), `FT-...` (full-trace) and `JL-....jsonl` (jsonl), instead of repeating the kind (`full-trace-<runId>-<worker>.log`). Folders and the `<runId>-<worker>` part are unchanged. `maxRuns` / `maxLogFiles` cleanup also matches the old names, so files written before this version still age out. Scripts that look for files by the old names need updating.
+- `resolved(heading, fields)` labels every tree line `RESOLVED [ok]`, as the one-line form does. Before, tree lines said `RESOLVED`.
+
+### Added
+
+- **Every action accepts a heading plus fields or rows**, not just a message. `info.success('Order placed', { id: 42 })` or `error.failed('Save', 'status', 500)` logs the heading and a key/value tree under it. `info.result('Search hits', rows)` logs the heading and a table of the rows, with CSV/JSON files named after the heading. The heading and tree lines carry the action's label and color, and values are redacted as in other trees and tables. A single message works as before. `password()` is unchanged.
+- `LogEvent.truncation` (type `Truncation`, exported) tells custom sinks which part of an `infoLogsCharLimit` cut an event is: `cut`, `warn` or `copy`.
+
 ## [0.4.1] - 2026-10-21
 
 First release under the new name, now with an MIT license.
@@ -108,6 +125,7 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - `initRun()` to share one run id across Playwright workers via `VOID_RUN_ID` / `VOID_RUN_DATE`.
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
+[0.5.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.5.0
 [0.4.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.3.0

@@ -128,49 +128,49 @@ export class LogActions {
   constructor(readonly level: LevelName) {}
 
   // -- INTERACTION
-  click(m: unknown): void { this.msg(LogIntent.INTERACTION, 'CLICK [>]', m, 'click'); }
-  checkbox(m: unknown): void { this.msg(LogIntent.INTERACTION, 'CHECKBOX [x]', m, 'checkbox'); }
-  text(m: unknown): void { this.msg(LogIntent.INTERACTION, 'TEXT [T]', m, 'text'); }
-  input(m: unknown): void { this.msg(LogIntent.INTERACTION, 'INPUT [>>]', m, 'input'); }
-  dropdown(m: unknown): void { this.msg(LogIntent.INTERACTION, 'DROPDOWN [v]', m, 'dropdown'); }
-  toggle(m: unknown): void { this.msg(LogIntent.INTERACTION, 'TOGGLE [o]', m, 'toggle'); }
-  upload(m: unknown): void { this.msg(LogIntent.INTERACTION, 'UPLOAD [^]', m, 'upload'); }
-  hover(m: unknown): void { this.msg(LogIntent.INTERACTION, 'HOVER [*]', m, 'hover'); }
-  clear(m: unknown): void { this.msg(LogIntent.INTERACTION, 'CLEAR [-]', m, 'clear'); }
-  key(m: unknown): void { this.msg(LogIntent.INTERACTION, 'KEY [#]', m, 'key'); }
+  click(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'CLICK [>]', 'click', m, more); }
+  checkbox(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'CHECKBOX [x]', 'checkbox', m, more); }
+  text(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'TEXT [T]', 'text', m, more); }
+  input(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'INPUT [>>]', 'input', m, more); }
+  dropdown(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'DROPDOWN [v]', 'dropdown', m, more); }
+  toggle(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'TOGGLE [o]', 'toggle', m, more); }
+  upload(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'UPLOAD [^]', 'upload', m, more); }
+  hover(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'HOVER [*]', 'hover', m, more); }
+  clear(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'CLEAR [-]', 'clear', m, more); }
+  key(m: unknown, ...more: unknown[]): void { this.act(LogIntent.INTERACTION, 'KEY [#]', 'key', m, more); }
   /** Logs the password masked, never the value. */
   password(text: string | null | undefined, label?: string): void {
     this.msg(LogIntent.INTERACTION, 'PASSWORD [**]', label === undefined ? mask(text) : `${mask(text)} | ${label}`, 'password');
   }
 
   // -- NAVIGATION
-  navigate(m: unknown): void { this.msg(LogIntent.NAVIGATION, 'NAVIGATE [=>]', m, 'navigate'); }
-  tab(m: unknown): void { this.msg(LogIntent.NAVIGATION, 'TAB [->]', m, 'tab'); }
-  frame(m: unknown): void { this.msg(LogIntent.NAVIGATION, 'FRAME [{}]', m, 'frame'); }
-  breadcrumb(m: unknown): void { this.msg(LogIntent.NAVIGATION, 'BREADCRUMB [/]', m, 'breadcrumb'); }
+  navigate(m: unknown, ...more: unknown[]): void { this.act(LogIntent.NAVIGATION, 'NAVIGATE [=>]', 'navigate', m, more); }
+  tab(m: unknown, ...more: unknown[]): void { this.act(LogIntent.NAVIGATION, 'TAB [->]', 'tab', m, more); }
+  frame(m: unknown, ...more: unknown[]): void { this.act(LogIntent.NAVIGATION, 'FRAME [{}]', 'frame', m, more); }
+  breadcrumb(m: unknown, ...more: unknown[]): void { this.act(LogIntent.NAVIGATION, 'BREADCRUMB [/]', 'breadcrumb', m, more); }
 
   // -- OBSERVE
-  wait(m: unknown): void { this.msg(LogIntent.OBSERVE, 'WAIT [~]', m, 'wait'); }
-  search(m: unknown): void { this.msg(LogIntent.OBSERVE, 'SEARCHED [*]', m, 'search'); }
-  result(m: unknown): void { this.msg(LogIntent.OBSERVE, 'RESULT [:]', m, 'result'); }
+  wait(m: unknown, ...more: unknown[]): void { this.act(LogIntent.OBSERVE, 'WAIT [~]', 'wait', m, more); }
+  search(m: unknown, ...more: unknown[]): void { this.act(LogIntent.OBSERVE, 'SEARCHED [*]', 'search', m, more); }
+  result(m: unknown, ...more: unknown[]): void { this.act(LogIntent.OBSERVE, 'RESULT [:]', 'result', m, more); }
 
   // -- VERIFY
-  verifying(m: unknown): void { this.msg(LogIntent.VERIFY, 'VERIFY [?]', m, 'verifying'); }
+  verifying(m: unknown, ...more: unknown[]): void { this.act(LogIntent.VERIFY, 'VERIFY [?]', 'verifying', m, more); }
 
   // -- SUCCESS
-  success(m: unknown): void { this.msg(LogIntent.SUCCESS, 'SUCCESS [+]', m, 'success'); }
-  complete(m: unknown): void { this.msg(LogIntent.SUCCESS, 'COMPLETE [+]', m, 'complete'); }
+  success(m: unknown, ...more: unknown[]): void { this.act(LogIntent.SUCCESS, 'SUCCESS [+]', 'success', m, more); }
+  complete(m: unknown, ...more: unknown[]): void { this.act(LogIntent.SUCCESS, 'COMPLETE [+]', 'complete', m, more); }
 
   // -- ALERT
-  error(m: unknown): void { this.msg(LogIntent.ALERT, 'ERROR [x]', m, 'error'); }
-  failed(m: unknown): void { this.msg(LogIntent.ALERT, 'FAILED [x]', m, 'failed'); }
-  timeout(m: unknown): void { this.msg(LogIntent.ALERT, 'TIMEOUT [!!]', m, 'timeout'); }
-  validation(m: unknown): void { this.msg(LogIntent.ALERT, 'VALIDATION [?!]', m, 'validation'); }
-  fallback(m: unknown): void { this.msg(LogIntent.ALERT, 'FALLBACK [<-]', m, 'fallback'); }
-  skip(m: unknown): void { this.msg(LogIntent.ALERT, 'SKIP [>>]', m, 'skip'); }
+  error(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'ERROR [x]', 'error', m, more); }
+  failed(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'FAILED [x]', 'failed', m, more); }
+  timeout(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'TIMEOUT [!!]', 'timeout', m, more); }
+  validation(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'VALIDATION [?!]', 'validation', m, more); }
+  fallback(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'FALLBACK [<-]', 'fallback', m, more); }
+  skip(m: unknown, ...more: unknown[]): void { this.act(LogIntent.ALERT, 'SKIP [>>]', 'skip', m, more); }
 
   // -- DATA
-  grid(m: unknown): void { this.msg(LogIntent.DATA, 'GRID [#]', m, 'grid'); }
+  grid(m: unknown, ...more: unknown[]): void { this.act(LogIntent.DATA, 'GRID [#]', 'grid', m, more); }
 
   /**
    * `table("text")` logs a TABLE line. `table(row | rows, title)` renders an ASCII table under that title, and (with
@@ -216,11 +216,8 @@ export class LogActions {
     this.treeInternal(heading, this.toFields(fieldsOrFirst, rest), LogIntent.BASE, 'LOG');
   }
 
-  /** `resolved("msg")` or `resolved("heading", fields | ...pairs)` as a SUCCESS tree. */
-  resolved(heading: string, fieldsOrFirst?: Fields | unknown, ...rest: unknown[]): void {
-    if (fieldsOrFirst === undefined && rest.length === 0) return this.msg(LogIntent.SUCCESS, 'RESOLVED [ok]', heading, 'resolved');
-    this.treeInternal(heading, this.toFields(fieldsOrFirst, rest), LogIntent.SUCCESS, 'RESOLVED', 'resolved');
-  }
+  /** `resolved("msg")`, or a heading plus fields or rows, like every action. */
+  resolved(heading: string, ...more: unknown[]): void { this.act(LogIntent.SUCCESS, 'RESOLVED [ok]', 'resolved', heading, more); }
 
   // -- log overloads -----------------------------------------------------------
 
@@ -253,6 +250,22 @@ export class LogActions {
   }
 
   // -- internals ---------------------------------------------------------------
+
+  /**
+   * Every action's shape: `act(m)` is one line. `act(heading, rows[])` is the heading line, then a table of the rows,
+   * its files named after the heading. `act(heading, fields | ...pairs)` is the heading and a key/value tree. Every
+   * line but the table's carries the action's label and color.
+   */
+  private act(intent: LogIntent, label: string, action: LogAction, m: unknown, more: unknown[]): void {
+    const [first, ...rest] = more;
+    if (rest.length === 0 && Array.isArray(first) && first.every(isFields)) {
+      this.msg(intent, label, m, action);
+      return this.tableInternal(first, undefined, str(m));
+    }
+    const f = this.toFields(first, rest);
+    if (f === undefined) return this.msg(intent, label, m, action);
+    this.treeInternal(str(m), f, intent, label, action);
+  }
 
   private toFields(first: unknown, rest: unknown[]): Fields | undefined {
     if (first === undefined && rest.length === 0) return undefined;

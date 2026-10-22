@@ -67,9 +67,63 @@ describe('infoLogsCharLimit', () => {
     expect(l[0]).toBe(`TS │ INFO │ ${'x'.repeat(50)}... (259 chars)`);
     expect(l[1]).toContain('WARN');
     expect(out.join('')).not.toContain(LONG);
-    expect(trace('debug-trace')).toContain(`DEBUG │ ${LONG}`);
+    expect(trace('debug-trace')).toContain(`INFO │ ${LONG}`);
     expect(trace('full-trace')).toContain(`DEBUG │ ${LONG}`);
     expect(trace('partial-trace')).not.toContain(LONG);
+  });
+
+  describe('per trace file', () => {
+    const count = (text: string, s: string): number => text.split(s).length - 1;
+    const NOTICE = 'WARN │ Some INFO logs exceed the 50 char limit. Any INFO log longer than 50 chars is truncated';
+    const PER_LOG = 'INFO log exceeded the 50 char threshold';
+    const CUT = `INFO │ ${'x'.repeat(50)}... (259 chars)`;
+
+    beforeEach(() => {
+      configure({ infoLogsCharLimit: 50 });
+      info.log(LONG);
+      info.log('short');
+      info.log(LONG);
+    });
+
+    it('partialTrace_cutLines_oneGeneralNoticeBeforeTheFirst_noPerLogWarn', () => {
+      const t = trace('partial-trace');
+      expect(count(t, NOTICE)).toBe(1);
+      expect(t.indexOf(NOTICE)).toBeLessThan(t.indexOf(CUT));
+      expect(t).toContain('Refer to debug-trace for the full text. To increase the limit');
+      expect(count(t, CUT)).toBe(2);
+      expect(t).not.toContain(PER_LOG);
+      expect(t).not.toContain(LONG);
+    });
+
+    it('debugTrace_sameOneNotice_fullTextInPlaceOfTheCut_noCopyNoPerLogWarn', () => {
+      const t = trace('debug-trace');
+      expect(count(t, NOTICE)).toBe(1);
+      expect(count(t, `INFO │ ${LONG}`)).toBe(2);
+      expect(t).not.toContain('chars)');
+      expect(t).not.toContain(PER_LOG);
+      expect(t).not.toContain('DEBUG │');
+    });
+
+    it('fullTrace_perLogWarnForEachCut_noGeneralNotice', () => {
+      const t = trace('full-trace');
+      expect(count(t, PER_LOG)).toBe(2);
+      expect(count(t, CUT)).toBe(2);
+      expect(count(t, `DEBUG │ ${LONG}`)).toBe(2);
+      expect(t).not.toContain('Some INFO logs');
+    });
+
+    it('console_keepsThePerLogWarn', () => {
+      expect(count(out.join(''), PER_LOG)).toBe(2);
+      expect(out.join('')).not.toContain('Some INFO logs');
+    });
+
+    it('newLimit_writesTheNoticeAgainWithTheNewNumber', () => {
+      configure({ infoLogsCharLimit: 20 });
+      info.log(LONG);
+      const t = trace('partial-trace');
+      expect(count(t, NOTICE)).toBe(1);
+      expect(count(t, 'Some INFO logs exceed the 20 char limit')).toBe(1);
+    });
   });
 
   it('exactlyAtLimit_isNotTruncated', () => {

@@ -202,9 +202,50 @@ describe('structured output', () => {
     expect(lines()[0]).toBe('TS │ LOG │ count: 3');
   });
 
-  it('resolved_withFields_usesSuccessTreeLabel', () => {
+  it('resolved_withFields_keepsTheFullLabelOnEveryLine', () => {
     info.resolved('Locator', { role: 'button' });
-    expect(lines()[0]).toBe('TS │ RESOLVED │ Locator');
+    expect(lines()).toEqual(['TS │ RESOLVED [ok] │ Locator', 'TS │ RESOLVED [ok] │           └─ role        : button']);
+  });
+
+  const ACTIONS = [
+    ['click', 'CLICK [>]'],
+    ['navigate', 'NAVIGATE [=>]'],
+    ['wait', 'WAIT [~]'],
+    ['verifying', 'VERIFY [?]'],
+    ['success', 'SUCCESS [+]'],
+    ['resolved', 'RESOLVED [ok]'],
+    ['failed', 'FAILED [x]'],
+    ['error', 'ERROR [x]'],
+    ['grid', 'GRID [#]'],
+    ['result', 'RESULT [:]'],
+    ['timeout', 'TIMEOUT [!!]'],
+  ] as const;
+
+  it.each(ACTIONS)('%s_acceptsHeadingPlusRows_asATable', (action, label) => {
+    info[action]('Users', [
+      { ID: 1, Name: 'Alice', password: 'hunter2' },
+      { ID: 2, Name: 'Bob', password: 'x' },
+    ]);
+    const l = lines();
+    expect(l[0]).toBe(`TS │ ${label} │ Users`);
+    const text = out.join('');
+    expect(text).toContain('| ID | Name  | password |');
+    expect(text).toContain('| 1  | Alice | ***      |');
+    expect(text).not.toContain('hunter2');
+  });
+
+  it.each(ACTIONS)('%s_acceptsHeadingPlusFields_asATree', (action, label) => {
+    info[action]('Order', { id: 42, password: 'hunter2' });
+    info[action]('Order', 'id', 42);
+    info[action]('just a message');
+    expect(lines()).toEqual([
+      `TS │ ${label} │ Order`,
+      `TS │ ${label} │           ├─ id          : 42`,
+      `TS │ ${label} │           └─ password    : ***`,
+      `TS │ ${label} │ Order`,
+      `TS │ ${label} │           └─ id          : 42`,
+      `TS │ ${label} │ just a message`,
+    ]);
   });
 
   it('redaction_sensitiveKeys_areMasked', () => {
@@ -283,7 +324,7 @@ describe('files', () => {
   it('files_defaultWorker_isMainAndRunIdIsInFileName', () => {
     info.log('x');
     const dir = path.join(tmp, fs.readdirSync(tmp)[0]!, 'partial-trace');
-    expect(fs.readdirSync(dir)[0]).toMatch(/^partial-trace-.*-main\.log$/);
+    expect(fs.readdirSync(dir)[0]).toMatch(/^PT-.*-main\.log$/);
   });
 
   it('initRun_setsSharedRunIdEnvOnce', () => {

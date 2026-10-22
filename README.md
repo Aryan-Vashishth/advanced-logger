@@ -74,7 +74,17 @@ import { info, warn, error, fields } from '@void.01/advanced-logger';
 info.click('Submit');
 info.log('Request', fields('method', 'POST'));
 info.table([{ ID: 1, Name: 'Alice' }], 'Users');
+info.success('Order placed', { id: 42, total: '9.99' }); // heading + key/value tree
+info.result('Search hits', [{ ID: 1, Name: 'Alice' }]);  // heading + table
 ```
+
+Every action (`click`, `navigate`, `wait`, `verifying`, `success`, `resolved`, `failed`, `grid`, ...) takes one of:
+
+- a single message: `info.click('Submit')`
+- a heading plus fields, logged as a key/value tree: `info.failed('Save', { status: 500 })` or `info.failed('Save', 'status', 500)`
+- a heading plus an array of rows, logged as the heading line and then a table, whose CSV/JSON files are named after the heading: `info.grid('Products', rows)`
+
+Every line of a tree, and the heading line above a table, carries the action's label and color. `password(text, label?)` is the exception: it only masks a value.
 
 ```ts
 // playwright.config.ts: share one run id across workers
@@ -105,7 +115,7 @@ info.table(rows, 'Order lines');
 
 ```
 logs/2026-10-16/
-  partial-trace/partial-trace-20261016-101500-123-pid4242-w1.log      ← the parent log (also in debug-trace, full-trace)
+  partial-trace/PT-20261016-101500-123-pid4242-w1.log                 ← the parent log (also DT-... in debug-trace, FT-... in full-trace)
   attachments/
     csv/20261016-101500-123-pid4242-w1/                               ← one folder per parent log
       001-users.csv
@@ -115,7 +125,7 @@ logs/2026-10-16/
       002-order-lines.json
 ```
 
-- **One folder per parent log.** Each worker's trace files are named `<kind>-<runId>-<worker>.log`, and that worker's tables go in the folder `<runId>-<worker>` under both `csv/` and `json/`.
+- **One folder per parent log.** Each worker's trace files are named `<PT|DT|FT>-<runId>-<worker>.log` (`JL-...jsonl` for JSONL), and that worker's tables go in the folder `<runId>-<worker>` under both `csv/` and `json/`.
 - **File names are the number and the title.** `<NNN>-<title>`: `<NNN>` counts tables in that worker, in log order, so files sort the way they were logged. The title is lowercased and anything other than letters and digits becomes `-` (letters of any script are kept, so `Пользователи` stays readable). It is cut at 40 characters, and a title with no letters or digits becomes `table`. A number whose file already exists is skipped, never overwritten.
 - **The title is required.** In TypeScript, `info.table(rows)` without a title no longer compiles. From plain JavaScript (or older compiled code), it still works: the table renders without a title row, its files are named `untitled`, and a one-time warning asks for a title. `info.log(object)`, which renders a table with no title row, names its files `log`; the tables of a logged list are named `list-item-0`, `list-item-1` and so on.
 - **The logs point to the files.** After each table, debug-trace and full-trace get a line naming both files: `TABLE FILES │ attachments/csv/<runId>-<worker>/002-order-lines.csv | attachments/json/<runId>-<worker>/002-order-lines.json`. It is a DEBUG line, so the console and partial-trace show it only at `level: 'debug'`.
@@ -199,7 +209,7 @@ Neither limit is a hard cap. These are never deleted:
 - Any run with a file modified in the last `recentRunMinutes` (default 60; env `VOID_LOG_RECENT_RUN_MINUTES`). Another runner or CI shard writing to the same log folder at the same time may still be using it. Set it to `0` to protect only the current run, for example when nothing else ever writes to the folder.
 - Anything, in a Playwright worker without a shared run id (`initRun()` was not called). Each worker would see its siblings' live files as an older run, so retention is off in that worker and it prints a warning instead.
 
-Cleanup runs once per process, per kind, right after the first write, and is best effort: a failure never reaches your test. Only files named like this logger's output (`<kind>-*.log` / `.jsonl`) are touched, so other files in the log folder are safe.
+Cleanup runs once per process, per kind, right after the first write, and is best effort: a failure never reaches your test. Only files named like this logger's output (`PT-`, `DT-`, `FT-`, `JL-`, or the pre-0.5.0 `<kind>-` names, ending `.log` / `.jsonl`) are touched, so other files in the log folder are safe.
 
 ### Redaction: redactKeys, redactText
 
@@ -223,7 +233,7 @@ Limits of free-text masking:
 
 ### Truncating long INFO logs: infoLogsCharLimit
 
-`infoLogsCharLimit: 200` (or `VOID_LOG_INFO_LOGS_CHAR_LIMIT=200`) caps INFO log messages at 200 characters. When one is longer, three lines are logged:
+`infoLogsCharLimit: 200` (or `VOID_LOG_INFO_LOGS_CHAR_LIMIT=200`) caps INFO log messages at 200 characters. When one is longer, the console, `full-trace`, JSONL and the Playwright attachment get three lines per log:
 
 ```
 INFO  │ xxxxxxxx... (259 chars)
@@ -231,12 +241,21 @@ WARN  │ INFO log exceeded the 200 char threshold (259 chars). Refer to the deb
 DEBUG │ <the full 259 characters, no limit>
 ```
 
-- The WARN also says where to raise the limit: the config file's full path when the value came from the file, the env var name when it came from the environment, or the `configure()` call when it was set in code.
+`partial-trace` and `debug-trace` instead get one general WARN, before the first cut line in the file, and no per-log WARN:
+
+```
+WARN  │ Some INFO logs exceed the 200 char limit. Any INFO log longer than 200 chars is truncated on the console and in partial-trace. Refer to debug-trace for the full text. To increase the limit, ...
+INFO  │ xxxxxxxx... (259 chars)        <- partial-trace
+INFO  │ <the full 259 characters>      <- debug-trace: the log itself, untruncated, with no DEBUG copy
+```
+
+- Both WARNs also say where to raise the limit: the config file's full path when the value came from the file, the env var name when it came from the environment, or the `configure()` call when it was set in code.
 - Leave it unset, `null` or `0` for no limit (the default). An env value of `0` turns off a limit set in the config file.
 - A message of exactly the limit is not truncated. The count in `(N chars)` is the original length.
 - Applies to INFO only, and not to `table()` output (use `tableCellLimit` for that). Action lines keep their label (`CLICK [>]`) in all three lines.
 - Only applies when INFO is visible at the root `level`. When it is not, nothing is truncated or warned about, and the debug and full traces already hold the full text.
-- The full text is in `debug-trace` and `full-trace` files (they capture every level), and on the console when `level` is `debug`. `partial-trace`, the console and the Playwright attachment get the truncated line plus the WARN.
+- The full text is in `debug-trace` and `full-trace` files (they capture every level), and on the console when `level` is `debug`.
+- The general WARN is written once per file. If the limit changes during a run, it is written again with the new number.
 
 ### Colors: ansi, fg, bg, callerColor
 

@@ -45,20 +45,29 @@ export function dispatch(
     levelEnabled(cfg.level, 'INFO')
   ) {
     const total = message.length;
-    emit(level, intent, color, label, `${message.slice(0, limit)}... (${total} chars)`);
+    const hint = infoLimitHint();
+    const notice =
+      `Some INFO logs exceed the ${limit} char limit. Any INFO log longer than ${limit} chars is truncated on the console ` +
+      `and in partial-trace. Refer to debug-trace for the full text. ${hint}`;
+    emit(level, intent, color, label, `${message.slice(0, limit)}... (${total} chars)`, {
+      truncation: { part: 'cut', limit, full: message, notice },
+    });
     emit(
       'WARN',
       LogIntent.BASE,
       themed('WARN', LogIntent.BASE),
       'WARN',
-      `INFO log exceeded the ${limit} char threshold (${total} chars). Refer to the debug logs to see the full text. ${infoLimitHint()}`,
+      `INFO log exceeded the ${limit} char threshold (${total} chars). Refer to the debug logs to see the full text. ${hint}`,
+      { truncation: { part: 'warn', limit } },
     );
     // A plain log() line is labelled with its own level; the full-text copy is a DEBUG line, so relabel it.
     // BASE lines take the level's color, so the copy turns DEBUG grey; an action line keeps its own color.
-    emit('DEBUG', intent, intent === LogIntent.BASE ? themed('DEBUG', intent) : color, label === level ? 'DEBUG' : label, message);
+    emit('DEBUG', intent, intent === LogIntent.BASE ? themed('DEBUG', intent) : color, label === level ? 'DEBUG' : label, message, {
+      truncation: { part: 'copy', limit },
+    });
     return;
   }
-  emit(level, intent, color, label, message, table);
+  emit(level, intent, color, label, message, { table });
 }
 
 function emit(
@@ -67,7 +76,7 @@ function emit(
   color: string,
   label: string,
   message: string | null | undefined,
-  table?: TableData,
+  extra: Pick<LogEvent, 'table' | 'truncation'> = {},
 ): void {
   const cfg = config();
   const sinks = activeSinks().filter((s) => s.accepts(level, cfg));
@@ -88,7 +97,7 @@ function emit(
     worker: workerLabel(),
     test: currentTest,
     testTitle: currentTitle,
-    table,
+    ...extra,
   };
   for (const s of sinks) {
     try {

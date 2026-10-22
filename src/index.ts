@@ -37,4 +37,4 @@ export type { LevelName, LogAction } from './theme';
 export { stripAnsi, fgFromStyle } from './ansi';
 export { setTestContext, getTestContext } from './core';
 export { addSink, removeSink, captureLogs, closeAllFiles, traceFilePath, tableFilePath } from './sinks';
-export type { Sink, LogEvent, Capture, TableData } from './sinks';
+export type { Sink, LogEvent, Capture, TableData, Truncation } from './sinks';

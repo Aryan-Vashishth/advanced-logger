@@ -22,7 +22,7 @@ interface Probe {
 function runFixture(initRun: boolean) {
   const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'advanced-logger-probe-'));
   const logDir = path.join(probeDir, 'logs');
-  const stale = path.join(logDir, '2020-01-01', 'partial-trace', 'partial-trace-20200101-000000-000-pid1-w0.log');
+  const stale = path.join(logDir, '2020-01-01', 'partial-trace', 'PT-20200101-000000-000-pid1-w0.log');
   fs.mkdirSync(path.dirname(stale), { recursive: true });
   fs.writeFileSync(stale, 'old\n');
   const t = new Date('2020-01-01T00:00:00Z');
