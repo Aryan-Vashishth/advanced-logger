@@ -4,7 +4,7 @@ All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Ch
 
 ## [0.6.0] - 2026-10-23
 
-Adds the `advanced-logger` command: a config file template, config backups and restore. 0.5.0 was tagged on GitHub but never published to npm, so this is the first npm release with the 0.5.0 changes below too.
+Adds the `advanced-logger` command: a config file template, config backups and restore.
 
 ### Added
 
@@ -136,7 +136,7 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
 [0.6.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.0
-[0.5.0]: https://github.com/Aryan-Vashishth/advanced-logger/releases/tag/v0.5.0
+[0.5.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.5.0
 [0.4.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.3.0
