@@ -28,6 +28,9 @@ src/
   ansi.ts         escape-code factory, color catalog, stripAnsi
   caller.ts       stack parsing: "caller" suffix and "[CHAIN]"
   sinks.ts        Sink interface, built-in sinks, file writing, retention, registry
+  cli.ts          the `advanced-logger` bin: run(args, dir, io) for init, backups, restore <n>
+  init.ts         config template (OPTIONS, FILE_OPTIONS), adding missing options to an existing file
+  configBackup.ts config file backups (newest 5), restore, the "Last modified by CLI" stamp
 test/
   logger.test.ts, logger.aggressive.test.ts   core behavior (vitest)
   colors.test.ts        fg/bg/ansi/callerColor matrix
@@ -38,6 +41,9 @@ test/
   multi-worker.test.ts  spawns real Playwright with 2 workers (fixtures/multi-worker/)
   table-files.test.ts   CSV/JSON table attachments: names, contents, redaction, retention
   palette.test.ts, redaction.test.ts   per-action colors; nested and free-text redaction
+  init.test.ts          template vs real defaults, adding missing options (object, function, CRLF, JSON)
+  configBackup.test.ts  backups kept, numbering, restore (incl. undo), stamp
+  cli.test.ts           every command, argument checks, stdout/stderr, exit codes
   sweep/                npm run sweep: manual check of every console visual and every file, with file checks
   *.spec.ts, playwright*.config.ts, global-setup.ts   Playwright e2e/demo specs
 dist/             tsc output (CommonJS, ES2022), gitignored, what npm publishes
@@ -52,6 +58,8 @@ Published entry points (`package.json` `exports`):
 | `@void.01/advanced-logger` | `dist/index.js` | `info/warn/error/debug`, `configure`, `defineConfig`, helpers |
 | `@void.01/advanced-logger/playwright` | `dist/playwright.js` | drop-in `test`/`expect` with logging fixture |
 
+Command (`package.json` `bin`): `advanced-logger` → `dist/cli.js`, run as `npx @void.01/advanced-logger <init | backups | restore n>` (§19).
+
 ## 3. Module dependency graph
 
 ```
@@ -64,7 +72,11 @@ config ──► configFile (runtime)      theme ──► config (runtime, read
 config ──► theme (type only)         configFile ──► config (types only)
 sinks ──► config, theme, ansi        caller ──► config (type only)
 playwright ──► config, core, sinks, logger
+cli ──► init ──► configBackup, configFile (CONFIG_FILE_NAMES)
+cli ──► configBackup
 ```
+
+The CLI modules are not imported by `index.ts` or `playwright.ts`, so loading the logger never loads them.
 
 Two potential cycles are deliberately broken with `import type`: `config.ts` imports only the *type* `LevelName` from `theme.ts`, and `configFile.ts` imports only *types* from `config.ts`. `theme.ts` imports `config()` at runtime (to read `fg`/`bg`). Do not add runtime imports in the other direction.
 
@@ -323,10 +335,12 @@ Kinds are described by `pruneSpec(kind)`: folder, the names this logger owns, th
 13. `configure()` never throws on bad input, in either form; it warns and skips (or reverts). Only a config file fails loudly.
 14. New output options that change line format default to off, so existing console and file output stays byte-identical. The one exception is masking secrets (`redactText`, on since 0.4.0): leaking a secret by default is worse than changing a line.
 15. Free-text masking runs in `dispatch` before truncation and before any sink. Do not move it into a sink, or some outputs would hold the secret.
+16. A new config option needs an entry in `init.ts` `OPTIONS` (or `FILE_OPTIONS`) with its real default; `init.test.ts` fails otherwise, and checks the written default against `resetConfig()`.
+17. The CLI only ever adds to a user's config file (plus the stamp line), and backs it up before writing. It must not reformat or remove anything, and must not run on `npm install` (no install scripts: pnpm and Yarn block them, and they would write into user repos unasked).
 
 ## 17. Differences from the Java logger
 
-Dropped: custom themes, `setTheme`, width/arrow settings, file rotation and gzip archives. Changed: caller frames are excluded by path rather than method-name prefix. Added: secret redaction, JSONL sink, custom sinks, in-memory capture, Playwright fixture with attachment, per-worker files, config file, `fg`/`bg`, INFO truncation, file and run retention, console worker/test prefixes, per-action colors, nested and free-text redaction.
+Dropped: custom themes, `setTheme`, width/arrow settings, file rotation and gzip archives. Changed: caller frames are excluded by path rather than method-name prefix. Added: secret redaction, JSONL sink, custom sinks, in-memory capture, Playwright fixture with attachment, per-worker files, config file, `fg`/`bg`, INFO truncation, file and run retention, console worker/test prefixes, per-action colors, nested and free-text redaction, tree and table forms on every action, and the `init`/`backups`/`restore` command.
 
 ## 18. Testing map
 
@@ -335,7 +349,11 @@ Dropped: custom themes, `setTheme`, width/arrow settings, file rotation and gzip
 | Console/file output, levels, caller/chain, redaction, malformed input | `logger.test.ts`, `logger.aggressive.test.ts` |
 | fg/bg/ansi/callerColor combinations across all actions, env parsing | `colors.test.ts` |
 | Discovery order, forms, precedence, `VOID_LOG_CONFIG`, loud failures | `config-file.test.ts` |
-| Truncation text, WARN/DEBUG lines, hint by source | `truncate.test.ts` |
+| Truncation text, WARN/DEBUG lines, hint by source, per-file notice (partial/debug) vs per-log WARN (full-trace) | `truncate.test.ts` |
+| Every action's message / heading+fields (tree) / heading+rows (table) forms | `logger.test.ts` |
+| `init` template (vs real defaults), adding missing options, function/JSON/CRLF configs | `init.test.ts` |
+| Config backups: keep 5, numbering, restore and its undo, the "Last modified by CLI" stamp | `configBackup.test.ts` |
+| The `advanced-logger` command: each command, bad arguments, stdout/stderr, exit codes | `cli.test.ts` |
 | Retention by files and runs, protection of current and recent runs, missing run id, foreign files | `retention.test.ts` |
 | consoleWorker/consoleTest prefixes, missing-run-id warning, `configure()` patch and callback validation | `separable.test.ts` |
 | Per-action colors, palette contrast and distance limits | `palette.test.ts` (+ `helpers/color-metrics.ts`) |
@@ -346,3 +364,18 @@ Dropped: custom themes, `setTheme`, width/arrow settings, file rotation and gzip
 | Visual/e2e demos | `*.spec.ts` via `test/playwright.config.ts` |
 
 Tests use `resetConfig()` plus `configure({ logDir: tmp, ansi: false, tsFormat: () => 'TS' })` for deterministic output, and spy on `process.stdout.write`. Config-file tests `chdir` into a temp dir so no stray `logger.config.*` leaks in.
+
+## 19. The command: init, backups, restore (`cli.ts`, `init.ts`, `configBackup.ts`)
+
+`cli.ts` is the `bin`. `run(args, dir, io)` parses one command, writes through `io` (stdout for success, stderr for errors and bad arguments) and returns the exit code; the file only calls it when run directly (`require.main === module`), so tests import `run`. The package name in messages comes from `package.json`.
+
+**`init`** (`init(dir, pkg)`):
+
+- No config file in `dir` (`CONFIG_FILE_NAMES`): writes `template(pkg)`, stamped. The template is built from `OPTIONS` and `FILE_OPTIONS`: each option has `about`, `type`, `advanced`, and its default as `value` (or `raw` source text such as `[process.cwd()]`, or `detected` text for defaults worked out at runtime). `optionSection` writes the common options as `key: default,` under "---- Common options ----", then the advanced ones as `// key: default,` under "---- Advanced options ----". Each option line has a `// <about> Type: ... Default: ...` line above it.
+- A `.ts`/`.js`/`.cjs` config: `addMissing(text)` works on the text, not a parse tree, so formatting and comments survive. An option counts as present when `key:` appears at a line start or after `{`/`,`, commented out or not (`mentions`). Missing top-level options go before the file's last `}` (`insertBefore`, which adds a comma after the last property when needed, skipping trailing `//` comments via `codeOf`/`lastCodeChar`); missing `files` entries go right after `files: {`. If the code before the last `}` ends in `;`, the config is a function with a block body: everything missing is added as comments above the `export default`/`module.exports` line instead (`commentedOnly`). CRLF files are processed as LF and converted back.
+- A `.json` config (`initJson`): JSON has no comments, so the missing common options are added as default values (re-serialized with 2-space indent) and the advanced ones are only named in the message. Invalid JSON is refused (exit 1) and left as is.
+- Before any write to an existing file: `backupConfig(file)`. After: the stamp (below).
+
+**Backups** (`configBackup.ts`): `backupConfig` copies the file to `<dir>/.logger-config-backups/<yyyyMMdd-HHmmss-SSS>[-k]__<file name>` (`-k` when the name is taken within the same millisecond), writes a `.gitignore` (`*`) into the folder on first use, and deletes all but the newest `KEEP` (5). `listBackups` parses the names and sorts by time, then `k`, numbering 1 (oldest) to 5 (newest); other files in the folder are ignored. `restoreConfig(dir, n)` reads backup n **before** backing up the current file (that backup can push backup 1 out), then writes it back to the file name it came from.
+
+**Stamp**: `withStamp(text, by)` puts `// Last modified by CLI: <yyyy-MM-dd HH:mm:ss> (<by>)` on the first line, replacing an earlier one. `by` is `init` or `restore of backup n, saved <time>`. JSON files get none. Hand edits do not update it.

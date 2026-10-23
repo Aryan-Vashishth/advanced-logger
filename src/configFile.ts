@@ -100,7 +100,8 @@ const strList = (v: unknown): boolean =>
 const strArr = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const oneOf = (...allowed: string[]) => (v: unknown): boolean => typeof v === 'string' && allowed.includes(v);
 
-const KEYS: Record<keyof LogConfigPatch, [check: (v: unknown) => boolean, expected: string]> = {
+/** Every config option: its check and how to describe a valid value. init.ts lists the same options (a test keeps them in step). */
+export const KEYS: Record<keyof LogConfigPatch, [check: (v: unknown) => boolean, expected: string]> = {
   level: [oneOf('debug', 'info', 'warn', 'error', 'off'), "one of 'debug' | 'info' | 'warn' | 'error' | 'off'"],
   ansi: [bool, 'a boolean'],
   fg: [bool, 'a boolean'],
@@ -129,7 +130,8 @@ const KEYS: Record<keyof LogConfigPatch, [check: (v: unknown) => boolean, expect
   attach: [oneOf('on-failure', 'always', 'never'), "one of 'on-failure' | 'always' | 'never'"],
 };
 
-const FILE_KEYS = ['debugTrace', 'partialTrace', 'fullTrace', 'jsonl', 'tables'];
+/** The entries `files` may have. */
+export const FILE_KEYS = ['debugTrace', 'partialTrace', 'fullTrace', 'jsonl', 'tables'];
 
 /**
  * Check a patch against KEYS. Every unknown key or wrong-typed value becomes a message naming `where`, and is left

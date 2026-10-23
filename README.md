@@ -15,7 +15,7 @@ npm install @void.01/advanced-logger
 Pin an exact version if you want reproducible installs:
 
 ```bash
-npm install @void.01/advanced-logger@0.4.0
+npm install @void.01/advanced-logger@0.6.0
 ```
 
 Requirements:
@@ -24,6 +24,44 @@ Requirements:
 - For the Playwright entry, `@playwright/test` >= 1.40.0 must be installed in your project (it is an optional peer dependency).
 
 Check the installed version with `npm ls @void.01/advanced-logger`, and update with `npm update @void.01/advanced-logger`.
+
+### CLI cheat sheet
+
+Run these in the folder that holds (or should hold) `logger.config.*`, usually the project root.
+
+| I want to... | Run | What happens |
+|---|---|---|
+| Start a config file | `npx @void.01/advanced-logger init` | Creates `logger.config.ts`: common options at their defaults, advanced ones commented out |
+| Add options my config is missing (e.g. after upgrading) | `npx @void.01/advanced-logger init` | Backs the file up, then adds only what it does not mention. Prints the restore number |
+| See my config backups | `npx @void.01/advanced-logger backups` | Lists them, `1` (oldest) to `5` (newest), with times |
+| Undo the last `init` | `npx @void.01/advanced-logger restore <newest>` | Puts that version back (the number `init` printed, or the last one in `backups`) |
+| Go back to an older config | `npx @void.01/advanced-logger restore 2` | Backs up the current file, then restores backup 2 |
+| Undo a restore | `npx @void.01/advanced-logger restore 5` | The file a restore replaced is always the newest backup |
+| See the commands | `npx @void.01/advanced-logger --help` | Prints usage |
+
+- Exit code `0` on success, `1` on a bad command or number, a missing backup, or an invalid JSON config. Errors go to stderr.
+- Backups live in `.logger-config-backups/` next to the config (git-ignored, newest 5 kept).
+- Nothing runs on `npm install`; these only run when you call them.
+
+### Config file template and backups
+
+`init`, with no config file in the current folder, creates `logger.config.ts` with every option in two labelled sections:
+
+- **Common options** (`level`, `console`, `consoleWorker`, `consoleTest`, `infoLogsCharLimit`, `logDir`, `files`, `maxLogFiles`, `maxRuns`, `redactKeys`, `attach`), set to their default values, ready to change.
+- **Advanced options** (colors, timestamp format, stack filtering, `projectRoots`, ...), commented out as `// key: default,`. Left commented, the logger picks the default, including the ones it detects at runtime (`ansi`, `githubAnnotations`). Uncomment one to change it.
+
+Each option has a comment above it saying what it does, its type and its default.
+
+With a config file already there, `init` adds only the options it does not mention (a commented-out option counts as mentioned), in the same two sections, and changes nothing else. Run it again after upgrading to pick up new options.
+
+- A config written as a function with a `return` statement gets the missing options as comments above the export, since there is no object to put values in.
+- A `logger.config.json` gets the common options as default values. JSON has no comments, so the advanced ones are only listed; left out, they use their defaults.
+
+**Backups.** Before `init` or `restore` changes a config file, the current version is saved in `.logger-config-backups/` next to it, and the newest 5 are kept. The folder holds its own `.gitignore`, so backups are never committed. `restore <n>` backs up the current file first, so a restore can be undone with `restore 5`.
+
+**Stamp.** A `.ts` or `.js` config file that `init` or `restore` changed starts with `// Last modified by CLI: <date time> (init)` (or `(restore of backup 3, saved <date time>)`). Edits you make by hand do not update it.
+
+These commands run only when you call them, not on `npm install`. Install scripts are blocked by default in pnpm and Yarn and with `--ignore-scripts`, so a template written on install would appear for some users and not others.
 
 ### Entry points
 

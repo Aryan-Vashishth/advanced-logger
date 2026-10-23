@@ -2,6 +2,16 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
+## [0.6.0] - 2026-10-23
+
+Adds the `advanced-logger` command: a config file template, config backups and restore. 0.5.0 was tagged on GitHub but never published to npm, so this is the first npm release with the 0.5.0 changes below too.
+
+### Added
+
+- **`npx @void.01/advanced-logger init`** writes a `logger.config.ts` with every option, each explained with its type and default: common options set to their default values, advanced ones commented out (the logger picks those, some detected at runtime), under "Common options" and "Advanced options" headings. With a config file already there, it adds only the options the file does not mention and changes nothing else. A function-style config gets them as comments; a JSON config gets the common ones as values.
+- **Config backups.** Before `init` or `restore` changes a config file, it is saved to `.logger-config-backups/` (newest 5 kept, git-ignored by a `.gitignore` inside). `npx @void.01/advanced-logger backups` lists them, 1 (oldest) to 5 (newest), and `restore <n>` puts one back after backing up the current file.
+- A config file changed by `init` or `restore` starts with `// Last modified by CLI: <date time> (<what>)`. JSON configs get no stamp (no comments).
+
 ## [0.5.0] - 2026-10-22
 
 Quieter truncation warnings in the trace files, full text in `debug-trace`, a tree or table form for every action, and shorter log file names. **Trace file names change** (`FT-...` instead of `full-trace-...`) and **`debug-trace` no longer truncates INFO logs**.
@@ -125,7 +135,8 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - `initRun()` to share one run id across Playwright workers via `VOID_RUN_ID` / `VOID_RUN_DATE`.
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
-[0.5.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.5.0
+[0.6.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.0
+[0.5.0]: https://github.com/Aryan-Vashishth/advanced-logger/releases/tag/v0.5.0
 [0.4.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@aryan-vashishth/advanced-logger/v/0.3.0
