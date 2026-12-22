@@ -495,7 +495,7 @@ describe('table options: meta, and where the files went', () => {
     expect(lastJson().meta).toEqual({ note: 'token=abc123', password: '***' });
   });
 
-  it('aTopLevelToJson_inMetaOrARow_cannotBypassRedaction_functionsAreLeftOut', () => {
+  it('aTopLevelToJson_inMetaOrARow_cannotBypassRedaction_itIsLeftOut', () => {
     const sneaky = { id: 1, toJSON: () => ({ password: 'p1' }) };
     info.table([sneaky], 'T', { meta: { q: 'x', toJSON: () => ({ password: 'p2' }) } });
     const text = readAttachment('json', attachments('json').at(-1)!);
@@ -507,6 +507,23 @@ describe('table options: meta, and where the files went', () => {
     // A nested toJSON is redacted as before.
     info.table([{ id: 1 }], 'T', { meta: { creds: { toJSON: () => ({ password: 'p3' }) } } });
     expect(lastJson().meta).toEqual({ creds: { password: '***' } });
+  });
+
+  it('otherFunctionColumns_renderAsIn061_andAToJsonOnlyObject_isEmpty', () => {
+    info.table([{ id: 1, handler() { return 1; } }], 'T');
+    expect(lastJson().columns).toEqual(['id', 'handler']);
+    expect(lastCsv().split('\r\n')[0]).toBe('\uFEFFid,handler');
+    const before = attachments('json').length;
+    info.table({ toJSON: () => ({ password: 'p4' }) }, 'T');
+    expect(attachments('json').length).toBe(before);
+  });
+
+  it('optionsThatThrowWhenRead_areSkipped_tableStillWritesItsFiles', () => {
+    const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+    expect(() => info.table([{ id: 9 }], 'T', hostile as never)).not.toThrow();
+    expect(lastCsv()).toBe('\uFEFFid\r\n9\r\n');
+    expect(lastJson().meta).toBeUndefined();
+    expect(err.join('')).toContain('table() options could not be read (boom)');
   });
 
   it('setContents_areRedacted_inMetaAndRows', () => {

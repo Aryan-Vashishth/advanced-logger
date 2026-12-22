@@ -2,17 +2,19 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
-## [Unreleased]
+## [0.6.2] - 2026-12-22
+
+A table can carry facts of its own into its JSON file, and tells you where its files went.
 
 ### Added
 
-- **`table(rows, title, { meta })`**: `meta`, an object of your own facts about the table (where the rows came from, say), is written to its JSON file as `meta`, redacted like the rows. The CSV, the console and the traces are unchanged. A `meta` that is not an object, cannot be read, or cannot be written is skipped with a one-time warning; the table's files are still written.
+- **`table(rows, title, { meta })`**: `meta`, an object of your own facts about the table (where the rows came from, say), is written to its JSON file as `meta`, redacted like the rows. The CSV, the console and the traces are unchanged. A `meta` (or an options object) that is not an object, cannot be read, or cannot be written is skipped with a one-time warning; the table's files are still written and `table()` does not throw.
 - **`table(rows, title, { onFiles })`**: called with the absolute paths of the table's CSV and JSON files (`{ csv, json }`) once both are written. `table()` still returns `void`, so code typed against 0.6.1 compiles unchanged. The types `TableOptions` and `TableFiles` are exported.
 
 ### Fixed
 
 - Sensitive keys inside a `Set` in a table cell are now redacted, in the files as on the console.
-- A row's function-valued entries are left out of the table. A row with its own `toJSON` method no longer writes that method's unredacted result to the JSON file, nor its source to a `toJSON` column.
+- A row with its own `toJSON` method no longer writes that method's unredacted result to the JSON file, nor its source to a `toJSON` column. Other function-valued entries show as before; an object whose only entry is a `toJSON` method logs as `No data to display.`
 - The CSV is written before the JSON is built, so a problem building the JSON no longer costs the CSV.
 
 ## [0.6.1] - 2026-12-22
@@ -161,6 +163,7 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - `initRun()` to share one run id across Playwright workers via `VOID_RUN_ID` / `VOID_RUN_DATE`.
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
+[0.6.2]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.2
 [0.6.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.1
 [0.6.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.0
 [0.5.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.5.0

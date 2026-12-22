@@ -15,7 +15,7 @@ npm install @void.01/advanced-logger
 Pin an exact version if you want reproducible installs:
 
 ```bash
-npm install @void.01/advanced-logger@0.6.1
+npm install @void.01/advanced-logger@0.6.2
 ```
 
 Requirements:
@@ -215,7 +215,7 @@ logs/2026-10-16/
 - `maxRuns` deletes a run's attachment folders along with its logs. `maxLogFiles` does not count them.
 - Turn it off with `files: { tables: false }` or `VOID_LOG_TABLES=0`.
 
-**Your own facts about a table, and where its files went.** Pass `meta`, an object, to record where the rows came from. It goes into the JSON file as `meta`, redacted like the rows (functions are left out); the CSV, the console and the traces do not show it. A `meta` that cannot be read or written is skipped with a one-time warning, and the table's files are written without it. `onFiles` is called with the absolute paths of the two files once both are written; it is not called when `files.tables` is off, there are no rows, or a write failed:
+**Your own facts about a table, and where its files went.** Pass `meta`, an object, to record where the rows came from. It goes into the JSON file as `meta`, redacted like the rows (a `toJSON` method is left out); the CSV, the console and the traces do not show it. A `meta` (or options object) that cannot be read or written is skipped with a one-time warning, and the table's files are written without it. `onFiles` is called with the absolute paths of the two files once both are written; it is not called when `files.tables` is off, there are no rows, or a write failed. An error your `onFiles` throws reaches your code, after both files are written:
 
 ```ts
 info.table(rows, 'Vendors', {

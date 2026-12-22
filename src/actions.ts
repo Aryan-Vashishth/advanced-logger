@@ -89,27 +89,43 @@ export interface TableOptions {
 }
 
 /**
- * options.meta as the JSON file will hold it: an object's own entries, redacted by key like the rows, functions left
- * out (a top-level toJSON would otherwise write unredacted data). Anything that is not an object the rows would take,
- * or that cannot be read (a getter that throws), is skipped with a one-time warning; table() never throws for it.
+ * table()'s options, each read once. Options that cannot be read (a Proxy or getter that throws) are skipped with a
+ * one-time warning; table() never throws for them.
  */
-function tableMeta(options: TableOptions | undefined): Record<string, unknown> | undefined {
+function tableOptions(options: TableOptions | undefined): { meta?: Record<string, unknown>; onFiles?: (files: TableFiles) => void } {
+  let meta: unknown;
+  let onFiles: unknown;
   try {
-    const meta = options?.meta;
+    meta = options?.meta;
+    onFiles = options?.onFiles;
+  } catch (e) {
+    warnOnce(`[advanced-logger] table() options could not be read (${(e as Error)?.message ?? e}); they were skipped.`);
+    return {};
+  }
+  return { meta: tableMeta(meta), onFiles: typeof onFiles === 'function' ? (onFiles as (files: TableFiles) => void) : undefined };
+}
+
+/**
+ * options.meta as the JSON file will hold it: an object's own entries, redacted by key like the rows, a toJSON method
+ * left out (it would otherwise write unredacted data). Anything that is not an object the rows would take, or that
+ * cannot be read (a getter that throws), is skipped with a one-time warning; table() never throws for it.
+ */
+function tableMeta(meta: unknown): Record<string, unknown> | undefined {
+  try {
     if (meta === undefined) return undefined;
     if (!isRecord(meta)) {
       warnOnce("[advanced-logger] table() options.meta must be a plain object, as in { meta: { source: 'orders' } }; it was skipped.");
       return undefined;
     }
-    return Object.fromEntries(ownData(meta).map(([k, v]) => [k, redacted(k, v)]));
+    return Object.fromEntries(ownData(meta as Fields).map(([k, v]) => [k, redacted(k, v)]));
   } catch (e) {
     warnOnce(`[advanced-logger] table() options.meta could not be read (${(e as Error)?.message ?? e}); it was skipped.`);
     return undefined;
   }
 }
 
-/** A row's or meta's entries without functions: they hold no data, and a toJSON among them would bypass redaction. */
-const ownData = (f: Fields): Array<[string, unknown]> => entriesOf(f).filter(([, v]) => typeof v !== 'function');
+/** A row's or meta's entries without a toJSON method, which would bypass redaction. Other functions stay, as before. */
+const ownData = (f: Fields): Array<[string, unknown]> => entriesOf(f).filter(([k, v]) => !(k === 'toJSON' && typeof v === 'function'));
 
 function redactDeep(v: unknown, seen: WeakSet<object>): unknown {
   if (v === null || typeof v !== 'object' || v instanceof Error || v instanceof Date) return v;
@@ -227,13 +243,14 @@ export class LogActions {
           "shown above the table and names the table's CSV and JSON files. Untitled tables' files are named 'untitled'.",
       );
     }
-    const files = this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled', tableMeta(options));
-    if (files !== undefined && typeof options?.onFiles === 'function') options.onFiles(files);
+    const { meta, onFiles } = tableOptions(options);
+    const files = this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled', meta);
+    if (files !== undefined && onFiles !== undefined) onFiles(files);
   }
 
   /** `title` is the console title row (none when undefined); `heading` names the CSV/JSON files. */
   private tableInternal(data: unknown, title: string | undefined, heading: string, meta?: Record<string, unknown>): TableFiles | undefined {
-    if (data == null || (Array.isArray(data) && data.length === 0) || (isFields(data) && entriesOf(data).length === 0)) {
+    if (data == null || (Array.isArray(data) && data.length === 0) || (isFields(data) && ownData(data).length === 0)) {
       this.msg(LogIntent.DATA, 'TABLE', Array.isArray(data) || data == null ? 'No rows to display.' : 'No data to display.', 'table');
       return undefined;
     }
