@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripAnsi } from './ansi';
 import { maskText } from './redact';
-import { DEFAULT_FOLDERS, type FileFolders, type LogConfig, LINE_BREAKS, LINE_BREAKS_NO_G, getRun, levelEnabled, runIdMissing, workerLabel } from './config';
+import { DEFAULT_FOLDERS, type FileFolders, type LogConfig, LINE_BREAKS, LINE_BREAKS_NO_G, getRun, levelEnabled, runIdMissing, warnOnce, workerLabel } from './config';
 import { CALLER_FG, type LevelName, type LogIntent, THEME_RESET } from './theme';
 
 /** One log call. Sinks render it however they need. */
@@ -412,8 +412,10 @@ function maskStrings(v: unknown, keys: readonly string[]): unknown {
   if (typeof v === 'string') return maskText(v, keys);
   if (Array.isArray(v)) return v.map((x) => maskStrings(x, keys));
   if (v instanceof Map) return new Map([...v.entries()].map(([k, x]) => [k, maskStrings(x, keys)]));
-  if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskStrings(x, keys)]));
+  if (v instanceof Set) return new Set([...v].map((x) => maskStrings(x, keys)));
+  const proto = v !== null && typeof v === 'object' ? Object.getPrototypeOf(v) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, maskStrings(x, keys)]));
   }
   return v;
 }
@@ -448,7 +450,14 @@ export function tableToJson(ev: Pick<LogEvent, 'time' | 'level' | 'worker' | 'te
     columns: t.headers,
     rows: t.rows,
   };
-  return JSON.stringify(doc, jsonSafe, 2) + '\n';
+  if (doc.meta === undefined) return JSON.stringify(doc, jsonSafe, 2) + '\n';
+  try {
+    return JSON.stringify(doc, jsonSafe, 2) + '\n';
+  } catch (e) {
+    // A meta that cannot be serialized (a cycle, a toJSON that throws) must not cost the rows their JSON file.
+    warnOnce(`[advanced-logger] a table's meta could not be written to its JSON file (${(e as Error)?.message ?? e}); the file has the rows without it.`);
+    return JSON.stringify({ ...doc, meta: undefined }, jsonSafe, 2) + '\n';
+  }
 }
 
 /** Writes each table's CSV and JSON attachment. All levels, like debug-trace; non-table events are ignored. */
@@ -465,10 +474,9 @@ export const tableFilesSink: Sink = {
           meta: t.meta === undefined ? undefined : (maskStrings(t.meta, cfg.redactKeys) as Record<string, unknown>),
         }
       : t;
-    for (const [ext, text] of [
-      ['csv', tableToCsv(masked)],
-      ['json', tableToJson(ev, masked)],
-    ] as const) {
+    // One text at a time: the CSV is written before the JSON is built, so a JSON problem never costs the CSV.
+    for (const ext of ['csv', 'json'] as const) {
+      const text = ext === 'csv' ? tableToCsv(masked) : tableToJson(ev, masked);
       const file = tableFilePath(cfg, ext, t.file);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, text);

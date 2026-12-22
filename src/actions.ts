@@ -84,18 +84,32 @@ const redacted = (key: string, v: unknown): unknown => (sensitive(key) ? '***' :
 export interface TableOptions {
   /** The caller's own facts about the table, written to its JSON file as `meta`. A plain object; redacted like the rows. */
   meta?: Record<string, unknown>;
+  /** Called with the absolute paths of the CSV and JSON files, once both are written; not called otherwise. */
+  onFiles?: (files: TableFiles) => void;
 }
 
-/** options.meta, redacted by key; anything but a plain object is skipped with a one-time warning. */
+/**
+ * options.meta as the JSON file will hold it: an object's own entries, redacted by key like the rows, functions left
+ * out (a top-level toJSON would otherwise write unredacted data). Anything that is not an object the rows would take,
+ * or that cannot be read (a getter that throws), is skipped with a one-time warning; table() never throws for it.
+ */
 function tableMeta(options: TableOptions | undefined): Record<string, unknown> | undefined {
-  const meta = options?.meta;
-  if (meta === undefined) return undefined;
-  if (meta === null || typeof meta !== 'object' || Array.isArray(meta) || Object.getPrototypeOf(meta) !== Object.prototype) {
-    warnOnce("[advanced-logger] table() options.meta must be a plain object, as in { meta: { source: 'orders' } }; it was skipped.");
+  try {
+    const meta = options?.meta;
+    if (meta === undefined) return undefined;
+    if (!isRecord(meta)) {
+      warnOnce("[advanced-logger] table() options.meta must be a plain object, as in { meta: { source: 'orders' } }; it was skipped.");
+      return undefined;
+    }
+    return Object.fromEntries(ownData(meta).map(([k, v]) => [k, redacted(k, v)]));
+  } catch (e) {
+    warnOnce(`[advanced-logger] table() options.meta could not be read (${(e as Error)?.message ?? e}); it was skipped.`);
     return undefined;
   }
-  return Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, redacted(k, v)]));
 }
+
+/** A row's or meta's entries without functions: they hold no data, and a toJSON among them would bypass redaction. */
+const ownData = (f: Fields): Array<[string, unknown]> => entriesOf(f).filter(([, v]) => typeof v !== 'function');
 
 function redactDeep(v: unknown, seen: WeakSet<object>): unknown {
   if (v === null || typeof v !== 'object' || v instanceof Error || v instanceof Date) return v;
@@ -115,6 +129,8 @@ function redactDeep(v: unknown, seen: WeakSet<object>): unknown {
   try {
     if (Array.isArray(v)) return v.map((x) => redactDeep(x, seen));
     if (isMap(v)) return new Map([...v.entries()].map(([k, x]) => [k, sensitive(String(k)) ? '***' : redactDeep(x, seen)]));
+    // A Set's items are written to the JSON attachment as an array, so they are redacted like one.
+    if (v instanceof Set) return new Set([...v].map((x) => redactDeep(x, seen)));
     if (isRecord(v)) {
       const out: Record<string, unknown> = {};
       for (const [k, x] of Object.entries(v)) out[k] = sensitive(k) ? '***' : redactDeep(x, seen);
@@ -196,16 +212,14 @@ export class LogActions {
    * (plain JS, older code), the table still renders, without a title row, and its files are named `untitled`, with
    * a one-time warning.
    * `options.meta`: the caller's own facts about the table (where the rows came from, say), written to the JSON file as
-   * `meta` and redacted like the rows; the console and the traces do not show it. Returns where the CSV and JSON files
-   * were written, or undefined when none were (files.tables off, no rows, or a write that failed).
+   * `meta` and redacted like the rows; the console and the traces do not show it. `options.onFiles` is called with
+   * the absolute paths of the CSV and JSON files once both are written (not when files.tables is off, there are no
+   * rows, or a write failed).
    */
   table(data: string): void;
-  table(data: Row | Row[] | null | undefined, title: string, options?: TableOptions): TableFiles | undefined;
-  table(data: unknown, title?: string, options?: TableOptions): TableFiles | undefined {
-    if (typeof data === 'string') {
-      this.msg(LogIntent.DATA, 'TABLE [=]', data, 'table');
-      return undefined;
-    }
+  table(data: Row | Row[] | null | undefined, title: string, options?: TableOptions): void;
+  table(data: unknown, title?: string, options?: TableOptions): void {
+    if (typeof data === 'string') return this.msg(LogIntent.DATA, 'TABLE [=]', data, 'table');
     const titled = typeof title === 'string' && title.trim() !== '';
     if (!titled) {
       warnOnce(
@@ -213,7 +227,8 @@ export class LogActions {
           "shown above the table and names the table's CSV and JSON files. Untitled tables' files are named 'untitled'.",
       );
     }
-    return this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled', tableMeta(options));
+    const files = this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled', tableMeta(options));
+    if (files !== undefined && typeof options?.onFiles === 'function') options.onFiles(files);
   }
 
   /** `title` is the console title row (none when undefined); `heading` names the CSV/JSON files. */
@@ -334,7 +349,7 @@ export class LogActions {
   }
 
   private renderTable(rows: Row[], title: string | undefined, heading: string, meta?: Record<string, unknown>): TableFiles | undefined {
-    const normalized = rows.map((r) => entriesOf(r).map(([k, v]) => [k, redacted(k, v)] as [string, unknown]));
+    const normalized = rows.map((r) => ownData(r).map(([k, v]) => [k, redacted(k, v)] as [string, unknown]));
     const widths = new Map<string, number>();
     for (const row of normalized) {
       for (const [col, raw] of row) {

@@ -12,8 +12,11 @@ import {
   resetConfig,
   setTestContext,
   warn,
+  LogActions,
   type LogEvent,
+  type Row,
   type Sink,
+  type TableFiles,
 } from '../src';
 import { nextTableFile, tableToCsv, tableToJson } from '../src/sinks';
 
@@ -411,6 +414,17 @@ describe('table titles name the files', () => {
 
 describe('table options: meta, and where the files went', () => {
   const sql = 'SELECT TOP 3 v.Id FROM dbo.Vendor AS v';
+  let err: string[];
+  beforeEach(() => {
+    err = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation(((c: string | Uint8Array) => (err.push(String(c)), true)) as typeof process.stderr.write);
+  });
+  /** table() with onFiles: what it was called with, or undefined when it was not called. */
+  const filesOf = (rows: Row[], title: string, meta?: Record<string, unknown>): TableFiles | undefined => {
+    let got: TableFiles | undefined;
+    info.table(rows, title, { meta, onFiles: (f) => void (got = f) });
+    return got;
+  };
 
   it('meta_goesToTheJsonOnly_betweenTheSourceAndTheColumns', () => {
     setTestContext('spec > reads', 'reads');
@@ -423,34 +437,47 @@ describe('table options: meta, and where the files went', () => {
     expect(out.join('')).not.toContain(sql);
   });
 
-  it('withoutMeta_theJsonHasNoMetaKey', () => {
+  it('withoutMeta_theJsonIsAsIn061', () => {
     info.table([{ id: 1 }], 'Vendors');
-    expect('meta' in lastJson()).toBe(false);
+    const plain = readAttachment('json', attachments('json').at(-1)!);
     info.table([{ id: 1 }], 'Vendors', {});
-    expect('meta' in lastJson()).toBe(false);
+    const empty = readAttachment('json', attachments('json').at(-1)!);
+    for (const text of [plain, empty]) {
+      expect(Object.keys(JSON.parse(text))).toEqual(['title', 'time', 'level', 'worker', 'runId', 'columns', 'rows']);
+    }
   });
 
-  it('returnsTheAbsolutePathsOfBothFiles_whichExist', () => {
-    const files = info.table([{ id: 1 }], 'Vendors', { meta: { q: 1 } });
+  it('tableStillReturnsVoid_so061TypesKeepCompiling', () => {
+    // Compile-time checks (npm run typecheck): code typed against 0.6.1's void table() still compiles.
+    class Quiet extends LogActions {
+      override table(_d: unknown, _t?: string): void {}
+    }
+    const fake: Pick<LogActions, 'table'> = { table() {} };
+    const forward = (rows: Row[]): void => info.table(rows, 'T');
+    const result: void = info.table([{ id: 1 }], 'T');
+    expect([new Quiet('INFO'), fake, forward, result].length).toBe(4);
+  });
+
+  it('onFiles_getsTheAbsolutePathsOfBothFiles_whichExist', () => {
+    const files = filesOf([{ id: 1 }], 'Vendors', { q: 1 });
     expect(files).toBeDefined();
     expect(files!.csv).toBe(path.join(tmp, DAY, 'attachments', 'csv', ...attachments('csv').at(-1)!.split('/')));
     expect(files!.json).toBe(path.join(tmp, DAY, 'attachments', 'json', ...attachments('json').at(-1)!.split('/')));
     expect(fs.existsSync(files!.csv) && fs.existsSync(files!.json)).toBe(true);
-    expect(info.table([{ id: 2 }], 'Vendors')).toBeDefined();
+    expect(filesOf([{ id: 2 }], 'Vendors')).toBeDefined();
   });
 
-  it('returnsUndefined_whenNoFilesAreWritten', () => {
-    expect(info.table([], 'Empty', { meta: { q: 1 } })).toBeUndefined();
-    expect((info.table as (d: string) => unknown)('just text')).toBeUndefined();
+  it('onFiles_isNotCalled_whenNoFilesAreWritten', () => {
+    expect(filesOf([], 'Empty', { q: 1 })).toBeUndefined();
     configure({ files: { tables: false } });
-    expect(info.table([{ id: 1 }], 'Off')).toBeUndefined();
+    expect(filesOf([{ id: 1 }], 'Off')).toBeUndefined();
   });
 
-  it('aWriteThatFails_returnsUndefined_andTheTableStillLogs', () => {
-    vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as typeof process.stderr.write);
+  it('onFiles_isNotCalled_whenOneFileFailed_theCsvStaysAndTheTableStillLogs', () => {
     fs.mkdirSync(path.join(tmp, DAY, 'attachments'), { recursive: true });
     fs.writeFileSync(path.join(tmp, DAY, 'attachments', 'json'), 'a file where the folder should be');
-    expect(info.table([{ id: 1 }], 'Blocked')).toBeUndefined();
+    expect(filesOf([{ id: 1 }], 'Blocked')).toBeUndefined();
+    expect(attachments('csv')).toHaveLength(1);
     expect(trace('partial-trace')).toContain('Blocked');
   });
 
@@ -468,11 +495,64 @@ describe('table options: meta, and where the files went', () => {
     expect(lastJson().meta).toEqual({ note: 'token=abc123', password: '***' });
   });
 
-  it('metaThatIsNotAPlainObject_isSkippedWithOneWarning_theTableIsStillWritten', () => {
-    const err: string[] = [];
-    vi.spyOn(process.stderr, 'write').mockImplementation(((c: string | Uint8Array) => (err.push(String(c)), true)) as typeof process.stderr.write);
+  it('aTopLevelToJson_inMetaOrARow_cannotBypassRedaction_functionsAreLeftOut', () => {
+    const sneaky = { id: 1, toJSON: () => ({ password: 'p1' }) };
+    info.table([sneaky], 'T', { meta: { q: 'x', toJSON: () => ({ password: 'p2' }) } });
+    const text = readAttachment('json', attachments('json').at(-1)!);
+    expect(text).not.toContain('p1');
+    expect(text).not.toContain('p2');
+    expect(JSON.parse(text).meta).toEqual({ q: 'x' });
+    expect(JSON.parse(text).rows).toEqual([{ id: 1 }]);
+    expect(lastCsv()).toBe('\uFEFFid\r\n1\r\n');
+    // A nested toJSON is redacted as before.
+    info.table([{ id: 1 }], 'T', { meta: { creds: { toJSON: () => ({ password: 'p3' }) } } });
+    expect(lastJson().meta).toEqual({ creds: { password: '***' } });
+  });
+
+  it('setContents_areRedacted_inMetaAndRows', () => {
+    info.table([{ id: 1, s: new Set([{ secret: 's1', city: 'Oslo' }]) }], 'T', { meta: { set: new Set([{ token: 't1' }, 'apikey=k9']) } });
+    const text = readAttachment('json', attachments('json').at(-1)!);
+    expect(text).not.toContain('s1');
+    expect(text).not.toContain('t1');
+    expect(text).not.toContain('k9');
+    expect(JSON.parse(text).rows[0].s).toEqual([{ secret: '***', city: 'Oslo' }]);
+  });
+
+  it('aMetaThatCannotBeSerialized_keepsBothFilesAndTheRows_warnsOnce', () => {
+    const files = filesOf([{ id: 7 }], 'T', { d: { toJSON() { throw new Error('nope'); } } });
+    expect(files).toBeDefined();
+    const doc = lastJson();
+    expect('meta' in doc).toBe(false);
+    expect(doc.rows).toEqual([{ id: 7 }]);
+    expect(lastCsv()).toBe('\uFEFFid\r\n7\r\n');
+    expect(err.join('')).toMatch(/meta could not be written to its JSON file \(nope\)/);
+  });
+
+  it('aCycleThroughASet_isCutLikeOtherCycles_soTheMetaIsWritten', () => {
+    const o: { s?: Set<unknown>; name: string } = { name: 'loop' };
+    o.s = new Set([o]);
+    expect(filesOf([{ id: 7 }], 'T', { o })).toBeDefined();
+    expect(lastJson().meta).toEqual({ o: { name: 'loop', s: ['[Circular]'] } });
+  });
+
+  it('aMetaThatThrowsWhenRead_isSkipped_tableNeverThrows', () => {
+    const getter = { get sql(): string { throw new Error('boom'); } };
+    const proxy = new Proxy({}, { getPrototypeOf() { throw new Error('proto'); }, ownKeys() { throw new Error('keys'); } });
+    for (const meta of [getter, proxy]) {
+      expect(() => info.table([{ id: 1 }], 'T', { meta: meta as Record<string, unknown> })).not.toThrow();
+      expect('meta' in lastJson()).toBe(false);
+    }
+    expect(err.join('')).toMatch(/options\.meta could not be read \(boom\)/);
+  });
+
+  it('metaTakesWhatRowsTake_nullPrototypeAndClassInstances_otherShapesAreSkippedWithAWarning', () => {
+    const bare = Object.assign(Object.create(null) as Record<string, unknown>, { env: 'lincoln' });
+    info.table([{ id: 1 }], 'T', { meta: bare });
+    expect(lastJson().meta).toEqual({ env: 'lincoln' });
+    info.table([{ id: 1 }], 'T', { meta: new (class M { sql = 'x'; })() as unknown as Record<string, unknown> });
+    expect(lastJson().meta).toEqual({ sql: 'x' });
     for (const meta of [['a'], 'text', 5, null, new Date(), new Map([['a', 1]])]) {
-      expect(info.table([{ id: 1 }], 'T', { meta: meta as unknown as Record<string, unknown> })).toBeDefined();
+      info.table([{ id: 1 }], 'T', { meta: meta as unknown as Record<string, unknown> });
       expect('meta' in lastJson()).toBe(false);
     }
     expect(err.join('').match(/options\.meta must be a plain object/g)).toHaveLength(1);

@@ -215,11 +215,13 @@ logs/2026-10-16/
 - `maxRuns` deletes a run's attachment folders along with its logs. `maxLogFiles` does not count them.
 - Turn it off with `files: { tables: false }` or `VOID_LOG_TABLES=0`.
 
-**Your own facts about a table, and where its files went.** Pass `meta`, a plain object, to record where the rows came from. It goes into the JSON file as `meta`, redacted like the rows; the CSV, the console and the traces do not show it. `table()` returns the absolute paths of the two files, or `undefined` when none were written (`files.tables` off, no rows, or a write that failed):
+**Your own facts about a table, and where its files went.** Pass `meta`, an object, to record where the rows came from. It goes into the JSON file as `meta`, redacted like the rows (functions are left out); the CSV, the console and the traces do not show it. A `meta` that cannot be read or written is skipped with a one-time warning, and the table's files are written without it. `onFiles` is called with the absolute paths of the two files once both are written; it is not called when `files.tables` is off, there are no rows, or a write failed:
 
 ```ts
-const files = info.table(rows, 'Vendors', { meta: { environment: 'lincoln', sql: 'SELECT TOP 3 ...' } });
-if (files) info.log(`rows saved to ${files.csv}`);
+info.table(rows, 'Vendors', {
+  meta: { environment: 'lincoln', sql: 'SELECT TOP 3 ...' },
+  onFiles: (files) => info.log(`rows saved to ${files.csv}`),
+});
 ```
 
 Workers are identified by Playwright's `TEST_WORKER_INDEX`, one process per worker. Node `worker_threads` are not supported: a thread starts with a copy of its parent's environment, so it gets the same worker label (`main` outside Playwright) and appends to the same files as the code that started it, with nothing to tell their lines apart.
