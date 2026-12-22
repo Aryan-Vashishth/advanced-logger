@@ -1,6 +1,6 @@
 {
   "name": "@void.01/advanced-logger",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Self-contained logger for Playwright/TypeScript. Port of VOID core.logging.",
   "license": "MIT",
   "repository": {

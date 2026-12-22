@@ -2,7 +2,9 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
-## [Unreleased]
+## [0.6.3] - 2026-12-22
+
+Table rows stay aligned when a cell holds a tab.
 
 ### Fixed
 
@@ -169,6 +171,7 @@ First release on npm. A self-contained TypeScript port of the VOID `core.logging
 - `initRun()` to share one run id across Playwright workers via `VOID_RUN_ID` / `VOID_RUN_DATE`.
 - Environment variables `VOID_LOG_LEVEL`, `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_JSONL` and `VOID_RUN_ID`, and `configure()` for code.
 
+[0.6.3]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.3
 [0.6.2]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.2
 [0.6.1]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.1
 [0.6.0]: https://www.npmjs.com/package/@void.01/advanced-logger/v/0.6.0
