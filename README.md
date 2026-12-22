@@ -210,10 +210,17 @@ logs/2026-10-16/
 - **Full values.** Cells are never cut short in the files, even when `tableCellLimit` shortens them on the console.
 - **Same redaction as the console.** Sensitive keys are masked at any depth, and with `redactText` so is sensitive text inside cells and the title.
 - **CSV:** UTF-8 with a byte-order mark (so Excel shows non-ASCII text correctly), a header row, CRLF line ends, and RFC 4180 quoting. Objects and arrays are written as JSON text. A text cell starting with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet does not run it as a formula (plain negative numbers are left alone).
-- **JSON:** `{ title, time, level, worker, runId, test, columns, rows }`. `test` is the full test path when the Playwright fixture is in use.
+- **JSON:** `{ title, time, level, worker, runId, test, meta, columns, rows }`. `test` is the full test path when the Playwright fixture is in use; `meta` is there only when you pass it (below).
 - Written for tables at every level, like debug-trace. Empty tables and `table("text")` lines write nothing.
 - `maxRuns` deletes a run's attachment folders along with its logs. `maxLogFiles` does not count them.
 - Turn it off with `files: { tables: false }` or `VOID_LOG_TABLES=0`.
+
+**Your own facts about a table, and where its files went.** Pass `meta`, a plain object, to record where the rows came from. It goes into the JSON file as `meta`, redacted like the rows; the CSV, the console and the traces do not show it. `table()` returns the absolute paths of the two files, or `undefined` when none were written (`files.tables` off, no rows, or a write that failed):
+
+```ts
+const files = info.table(rows, 'Vendors', { meta: { environment: 'lincoln', sql: 'SELECT TOP 3 ...' } });
+if (files) info.log(`rows saved to ${files.csv}`);
+```
 
 Workers are identified by Playwright's `TEST_WORKER_INDEX`, one process per worker. Node `worker_threads` are not supported: a thread starts with a copy of its parent's environment, so it gets the same worker label (`main` outside Playwright) and appends to the same files as the code that started it, with nothing to tell their lines apart.
 

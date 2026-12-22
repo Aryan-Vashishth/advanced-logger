@@ -2,6 +2,13 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
+## [Unreleased]
+
+### Added
+
+- **`table(rows, title, { meta })`**: `meta`, a plain object of your own facts about the table (where the rows came from, say), is written to its JSON file as `meta`, redacted like the rows. The CSV, the console and the traces are unchanged. Anything but a plain object is skipped with a one-time warning.
+- `table(rows, title)` returns the absolute paths of its CSV and JSON files (`{ csv, json }`), or `undefined` when none were written. The types `TableOptions` and `TableFiles` are exported.
+
 ## [0.6.1] - 2026-12-22
 
 Adds `folders`: where each kind of file goes. The defaults are the layout of every earlier release, so output is unchanged unless you set it.

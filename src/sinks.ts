@@ -56,6 +56,14 @@ export interface TableData {
   rows: Array<Record<string, unknown>>;
   /** Attachment path under attachments/<csv|json>/, without extension: `<runId>-<worker>/<NNN>-<heading>`. Undefined when files.tables is off. */
   file?: string;
+  /** The caller's own facts about the table (table(rows, title, { meta })), written to its JSON file only. Redacted like the rows. */
+  meta?: Record<string, unknown>;
+}
+
+/** Where a table's attachments were written: absolute paths. */
+export interface TableFiles {
+  csv: string;
+  json: string;
 }
 
 export interface Sink {
@@ -436,6 +444,7 @@ export function tableToJson(ev: Pick<LogEvent, 'time' | 'level' | 'worker' | 'te
     worker: ev.worker,
     runId: getRun().runId,
     test: ev.test,
+    meta: t.meta,
     columns: t.headers,
     rows: t.rows,
   };
@@ -449,7 +458,12 @@ export const tableFilesSink: Sink = {
     const t = ev.table;
     if (!t?.file) return;
     const masked: TableData = cfg.redactText
-      ? { ...t, title: t.title === undefined ? undefined : maskText(t.title, cfg.redactKeys), rows: t.rows.map((r) => maskStrings(r, cfg.redactKeys) as Record<string, unknown>) }
+      ? {
+          ...t,
+          title: t.title === undefined ? undefined : maskText(t.title, cfg.redactKeys),
+          rows: t.rows.map((r) => maskStrings(r, cfg.redactKeys) as Record<string, unknown>),
+          meta: t.meta === undefined ? undefined : (maskStrings(t.meta, cfg.redactKeys) as Record<string, unknown>),
+        }
       : t;
     for (const [ext, text] of [
       ['csv', tableToCsv(masked)],

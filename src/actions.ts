@@ -1,7 +1,8 @@
 import { BOLD, RESET } from './ansi';
 import { config, truncateCell, warnOnce } from './config';
 import { dispatch, themed } from './core';
-import { type TableData, nextTableFile, tableFileLink } from './sinks';
+import * as fs from 'node:fs';
+import { type TableData, type TableFiles, nextTableFile, tableFileLink, tableFilePath } from './sinks';
 import { type LevelName, type LogAction, LogIntent, TABLE_COLUMNS_FG, TABLE_TITLE_FG } from './theme';
 
 export type Fields = Map<string, unknown> | Record<string, unknown>;
@@ -78,6 +79,23 @@ export function formatValue(v: unknown): string {
  * and arrays. Returns a copy, never touching the caller's object; a cycle prints as '[Circular]'.
  */
 const redacted = (key: string, v: unknown): unknown => (sensitive(key) ? '***' : redactDeep(v, new WeakSet()));
+
+/** What table() accepts after the title. */
+export interface TableOptions {
+  /** The caller's own facts about the table, written to its JSON file as `meta`. A plain object; redacted like the rows. */
+  meta?: Record<string, unknown>;
+}
+
+/** options.meta, redacted by key; anything but a plain object is skipped with a one-time warning. */
+function tableMeta(options: TableOptions | undefined): Record<string, unknown> | undefined {
+  const meta = options?.meta;
+  if (meta === undefined) return undefined;
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta) || Object.getPrototypeOf(meta) !== Object.prototype) {
+    warnOnce("[advanced-logger] table() options.meta must be a plain object, as in { meta: { source: 'orders' } }; it was skipped.");
+    return undefined;
+  }
+  return Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, redacted(k, v)]));
+}
 
 function redactDeep(v: unknown, seen: WeakSet<object>): unknown {
   if (v === null || typeof v !== 'object' || v instanceof Error || v instanceof Date) return v;
@@ -177,11 +195,17 @@ export class LogActions {
    * files.tables) writes its CSV and JSON files named `<NNN>-<title>`. The title is required; called without one
    * (plain JS, older code), the table still renders, without a title row, and its files are named `untitled`, with
    * a one-time warning.
+   * `options.meta`: the caller's own facts about the table (where the rows came from, say), written to the JSON file as
+   * `meta` and redacted like the rows; the console and the traces do not show it. Returns where the CSV and JSON files
+   * were written, or undefined when none were (files.tables off, no rows, or a write that failed).
    */
   table(data: string): void;
-  table(data: Row | Row[] | null | undefined, title: string): void;
-  table(data: unknown, title?: string): void {
-    if (typeof data === 'string') return this.msg(LogIntent.DATA, 'TABLE [=]', data, 'table');
+  table(data: Row | Row[] | null | undefined, title: string, options?: TableOptions): TableFiles | undefined;
+  table(data: unknown, title?: string, options?: TableOptions): TableFiles | undefined {
+    if (typeof data === 'string') {
+      this.msg(LogIntent.DATA, 'TABLE [=]', data, 'table');
+      return undefined;
+    }
     const titled = typeof title === 'string' && title.trim() !== '';
     if (!titled) {
       warnOnce(
@@ -189,15 +213,16 @@ export class LogActions {
           "shown above the table and names the table's CSV and JSON files. Untitled tables' files are named 'untitled'.",
       );
     }
-    this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled');
+    return this.tableInternal(data, titled ? title : undefined, titled ? title! : 'untitled', tableMeta(options));
   }
 
   /** `title` is the console title row (none when undefined); `heading` names the CSV/JSON files. */
-  private tableInternal(data: unknown, title: string | undefined, heading: string): void {
+  private tableInternal(data: unknown, title: string | undefined, heading: string, meta?: Record<string, unknown>): TableFiles | undefined {
     if (data == null || (Array.isArray(data) && data.length === 0) || (isFields(data) && entriesOf(data).length === 0)) {
-      return this.msg(LogIntent.DATA, 'TABLE', Array.isArray(data) || data == null ? 'No rows to display.' : 'No data to display.', 'table');
+      this.msg(LogIntent.DATA, 'TABLE', Array.isArray(data) || data == null ? 'No rows to display.' : 'No data to display.', 'table');
+      return undefined;
     }
-    this.renderTable(Array.isArray(data) ? (data as Row[]) : [data as Row], title, heading);
+    return this.renderTable(Array.isArray(data) ? (data as Row[]) : [data as Row], title, heading, meta);
   }
 
   /** Aligned `key : value` lines. */
@@ -260,7 +285,8 @@ export class LogActions {
     const [first, ...rest] = more;
     if (rest.length === 0 && Array.isArray(first) && first.every(isFields)) {
       this.msg(intent, label, m, action);
-      return this.tableInternal(first, undefined, str(m));
+      this.tableInternal(first, undefined, str(m));
+      return;
     }
     const f = this.toFields(first, rest);
     if (f === undefined) return this.msg(intent, label, m, action);
@@ -276,7 +302,10 @@ export class LogActions {
   private logObject(obj: unknown): void {
     if (obj == null) return this.msg(LogIntent.BASE, 'LOG', 'null');
     // log(object) has no title to show; its table files are named 'log'.
-    if (isMap(obj) || isRecord(obj)) return this.tableInternal(obj, undefined, 'log');
+    if (isMap(obj) || isRecord(obj)) {
+      this.tableInternal(obj, undefined, 'log');
+      return;
+    }
     if (Array.isArray(obj)) return this.logList(obj);
     if (obj instanceof Error) return this.msg(LogIntent.BASE, 'LOG', obj.stack ?? obj.message);
     this.msg(LogIntent.BASE, 'LOG', String(obj));
@@ -304,7 +333,7 @@ export class LogActions {
     });
   }
 
-  private renderTable(rows: Row[], title: string | undefined, heading: string): void {
+  private renderTable(rows: Row[], title: string | undefined, heading: string, meta?: Record<string, unknown>): TableFiles | undefined {
     const normalized = rows.map((r) => entriesOf(r).map(([k, v]) => [k, redacted(k, v)] as [string, unknown]));
     const widths = new Map<string, number>();
     for (const row of normalized) {
@@ -349,13 +378,15 @@ export class LogActions {
 
     const cfg = config();
     const file = nextTableFile(cfg, heading);
-    const table: TableData = { title, headers, rows: normalized.map((r) => Object.fromEntries(r)), file };
+    const table: TableData = { title, headers, rows: normalized.map((r) => Object.fromEntries(r)), file, meta };
     dispatch(this.level, null, color, 'TABLE', '\n' + out.join('\n') + rst, table);
-    if (file !== undefined) {
-      // Links the table in the traces to its files. DEBUG, so the console shows it only at level debug.
-      const where = `${tableFileLink(cfg, 'csv', file)} | ${tableFileLink(cfg, 'json', file)}`;
-      dispatch('DEBUG', LogIntent.DATA, themed('DEBUG', LogIntent.DATA, 'table'), 'TABLE FILES', where);
-    }
+    if (file === undefined) return undefined;
+    // Links the table in the traces to its files. DEBUG, so the console shows it only at level debug.
+    const where = `${tableFileLink(cfg, 'csv', file)} | ${tableFileLink(cfg, 'json', file)}`;
+    dispatch('DEBUG', LogIntent.DATA, themed('DEBUG', LogIntent.DATA, 'table'), 'TABLE FILES', where);
+    // The sink reports a failed write on stderr and carries on, so only files that are there are returned.
+    const written: TableFiles = { csv: tableFilePath(cfg, 'csv', file), json: tableFilePath(cfg, 'json', file) };
+    return fs.existsSync(written.csv) && fs.existsSync(written.json) ? written : undefined;
   }
 
   private treeInternal(heading: string, f: Fields | undefined, intent: LogIntent, label: string, action?: LogAction): void {

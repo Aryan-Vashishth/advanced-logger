@@ -408,3 +408,85 @@ describe('table titles name the files', () => {
     expect(headingSlug(heading)).toBe(slug);
   });
 });
+
+describe('table options: meta, and where the files went', () => {
+  const sql = 'SELECT TOP 3 v.Id FROM dbo.Vendor AS v';
+
+  it('meta_goesToTheJsonOnly_betweenTheSourceAndTheColumns', () => {
+    setTestContext('spec > reads', 'reads');
+    info.table([{ id: 1 }], 'Vendors', { meta: { environment: 'lincoln', query: 'CONSOLE_SQL', sql, values: ['x', 2] } });
+    const doc = lastJson();
+    expect(doc.meta).toEqual({ environment: 'lincoln', query: 'CONSOLE_SQL', sql, values: ['x', 2] });
+    expect(Object.keys(doc)).toEqual(['title', 'time', 'level', 'worker', 'runId', 'test', 'meta', 'columns', 'rows']);
+    expect(lastCsv()).toBe('\uFEFFid\r\n1\r\n');
+    for (const kind of ['partial-trace', 'debug-trace', 'full-trace']) expect(trace(kind)).not.toContain(sql);
+    expect(out.join('')).not.toContain(sql);
+  });
+
+  it('withoutMeta_theJsonHasNoMetaKey', () => {
+    info.table([{ id: 1 }], 'Vendors');
+    expect('meta' in lastJson()).toBe(false);
+    info.table([{ id: 1 }], 'Vendors', {});
+    expect('meta' in lastJson()).toBe(false);
+  });
+
+  it('returnsTheAbsolutePathsOfBothFiles_whichExist', () => {
+    const files = info.table([{ id: 1 }], 'Vendors', { meta: { q: 1 } });
+    expect(files).toBeDefined();
+    expect(files!.csv).toBe(path.join(tmp, DAY, 'attachments', 'csv', ...attachments('csv').at(-1)!.split('/')));
+    expect(files!.json).toBe(path.join(tmp, DAY, 'attachments', 'json', ...attachments('json').at(-1)!.split('/')));
+    expect(fs.existsSync(files!.csv) && fs.existsSync(files!.json)).toBe(true);
+    expect(info.table([{ id: 2 }], 'Vendors')).toBeDefined();
+  });
+
+  it('returnsUndefined_whenNoFilesAreWritten', () => {
+    expect(info.table([], 'Empty', { meta: { q: 1 } })).toBeUndefined();
+    expect((info.table as (d: string) => unknown)('just text')).toBeUndefined();
+    configure({ files: { tables: false } });
+    expect(info.table([{ id: 1 }], 'Off')).toBeUndefined();
+  });
+
+  it('aWriteThatFails_returnsUndefined_andTheTableStillLogs', () => {
+    vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as typeof process.stderr.write);
+    fs.mkdirSync(path.join(tmp, DAY, 'attachments'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, DAY, 'attachments', 'json'), 'a file where the folder should be');
+    expect(info.table([{ id: 1 }], 'Blocked')).toBeUndefined();
+    expect(trace('partial-trace')).toContain('Blocked');
+  });
+
+  it('meta_isRedactedLikeTheRows_byKeyAtAnyDepth_andFreeText', () => {
+    info.table([{ id: 1 }], 'T', { meta: { password: 'hunter2', login: { apiKey: 'k-1', user: 'ann' }, note: 'token=abc123', values: ['pw=1'] } });
+    const doc = lastJson();
+    expect(doc.meta).toEqual({ password: '***', login: { apiKey: '***', user: 'ann' }, note: 'token=***', values: ['pw=1'] });
+    expect(JSON.stringify(doc)).not.toContain('hunter2');
+    expect(JSON.stringify(doc)).not.toContain('abc123');
+  });
+
+  it('redactTextOff_keepsMetaText_butKeyRedactionStays', () => {
+    configure({ redactText: false });
+    info.table([{ id: 1 }], 'T', { meta: { note: 'token=abc123', password: 'hunter2' } });
+    expect(lastJson().meta).toEqual({ note: 'token=abc123', password: '***' });
+  });
+
+  it('metaThatIsNotAPlainObject_isSkippedWithOneWarning_theTableIsStillWritten', () => {
+    const err: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation(((c: string | Uint8Array) => (err.push(String(c)), true)) as typeof process.stderr.write);
+    for (const meta of [['a'], 'text', 5, null, new Date(), new Map([['a', 1]])]) {
+      expect(info.table([{ id: 1 }], 'T', { meta: meta as unknown as Record<string, unknown> })).toBeDefined();
+      expect('meta' in lastJson()).toBe(false);
+    }
+    expect(err.join('').match(/options\.meta must be a plain object/g)).toHaveLength(1);
+  });
+
+  it('customSinks_seeTheMeta', () => {
+    const seen: Array<Record<string, unknown> | undefined> = [];
+    const sink: Sink = { accepts: () => true, write: (ev: LogEvent) => void (ev.table && seen.push(ev.table.meta)) };
+    addSink(sink);
+    try {
+      info.table([{ id: 1 }], 'T', { meta: { q: 'x' } });
+    } finally {
+      removeSink(sink);
+    }
+    expect(seen).toEqual([{ q: 'x' }]);
+  });
+});

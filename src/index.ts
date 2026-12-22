@@ -1,6 +1,6 @@
 export { debug, info, warn, error } from './logger';
 export { LogActions, fields, formatValue } from './actions';
-export type { Fields, Row } from './actions';
+export type { Fields, Row, TableOptions } from './actions';
 export {
   config,
   configure,
@@ -37,4 +37,4 @@ export type { LevelName, LogAction } from './theme';
 export { stripAnsi, fgFromStyle } from './ansi';
 export { setTestContext, getTestContext } from './core';
 export { addSink, removeSink, captureLogs, closeAllFiles, traceFilePath, tableFilePath } from './sinks';
-export type { Sink, LogEvent, Capture, TableData, Truncation } from './sinks';
+export type { Sink, LogEvent, Capture, TableData, TableFiles, Truncation } from './sinks';
