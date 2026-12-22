@@ -141,7 +141,47 @@ globalSetup: './global-setup.ts'   // export default async () => { initRun(); }
 | `logs/<date>/attachments/csv/` | One CSV file per logged table (on by default, see below) |
 | `logs/<date>/attachments/json/` | One JSON file per logged table |
 
-Files are written synchronously, one per Playwright worker (`...-w<index>.log`), so parallel workers never interleave and a crash loses nothing.
+Files are written synchronously, one per Playwright worker (`...-w<index>.log`), so parallel workers never interleave and a crash loses nothing. The folder names are the defaults of `folders` (below).
+
+### Choosing folders: folders
+
+`folders` sets where each kind of file goes under `logs/<date>/`. Every entry is optional; the defaults are the layout above.
+
+```ts
+folders: {
+  debugTrace: 'debug-trace',
+  partialTrace: 'partial-trace',
+  fullTrace: 'full-trace',
+  jsonl: 'jsonl',
+  tables: 'attachments/{ext}', // {ext} becomes csv or json
+}
+```
+
+A folder may have several levels (`a/b`). It must stay inside the date folder: no absolute path and no `..`. `tables` takes one placeholder, `{ext}`; the trace folders take none. File names do not change (`PT-<runId>-<worker>.log`, and `<runId>-<worker>/<NNN>-<heading>.csv` for tables). The `TABLE FILES` line in the traces names the files where they are.
+
+Two programs can share one `logDir` and keep their files apart. For example, a test suite and a database console:
+
+```ts
+// The test suite's logger.config.ts
+folders: { tables: 'attachments/{ext}/test' },
+
+// The console, in code
+configure({
+  files: { debugTrace: false, fullTrace: false, partialTrace: true, tables: true },
+  folders: { partialTrace: 'db-trace', tables: 'attachments/{ext}/db' },
+});
+```
+
+```
+logs/2026-12-22/
+  debug-trace/  partial-trace/  full-trace/      the suite
+  db-trace/PT-<runId>-main.log                   the console
+  attachments/csv/test/<runId>-w0/001-users.csv
+  attachments/csv/db/<runId>-main/001-rows.csv
+  attachments/json/test/...  attachments/json/db/...
+```
+
+Retention (`maxRuns`, `maxLogFiles`) looks only in a program's own folders, so each program keeps its own number of runs and never deletes the other's files.
 
 ### Table attachments: CSV and JSON copies of every table
 
@@ -193,7 +233,7 @@ configure({ consoleWorker: true, consoleTest: true });
 ## Configuration
 
 Environment: `VOID_LOG_LEVEL` (debug/info/warn/error/off), `VOID_LOG_DIR`, `VOID_LOG_ANSI`, `VOID_LOG_FG`, `VOID_LOG_BG`, `VOID_LOG_JSONL`, `VOID_LOG_TABLES`, `VOID_LOG_INFO_LOGS_CHAR_LIMIT`, `VOID_LOG_MAX_RUNS`, `VOID_LOG_MAX_FILES`, `VOID_LOG_RECENT_RUN_MINUTES`, `VOID_LOG_REDACT_TEXT`, `VOID_LOG_CONFIG`, `VOID_RUN_ID`, plus standard `NO_COLOR` / `FORCE_COLOR`. Boolean variables accept `1/true/yes/on` and `0/false/no/off`.
-Code: `configure({ level, infoLogsCharLimit, maxRuns, maxLogFiles, recentRunMinutes, consoleWorker, consoleTest, ansi, fg, bg, callerColor, tsFormat, segmentDivider, tableCellLimit, tableCellLimitEnabled, files, console, redactKeys, redactText, attach, ... })`.
+Code: `configure({ level, infoLogsCharLimit, maxRuns, maxLogFiles, recentRunMinutes, consoleWorker, consoleTest, ansi, fg, bg, callerColor, tsFormat, segmentDivider, tableCellLimit, tableCellLimitEnabled, files, folders, console, redactKeys, redactText, attach, ... })`.
 
 `configure()` checks what you pass the same way the config file is checked, but it never throws, since a logging option should not fail a test. An unknown option (such as a typo like `levl`) or a wrongly typed value prints one warning to stderr and is skipped; everything else still applies. This covers both forms: with a patch, `configure({...})`, a bad option is not applied; with a callback, `configure((cfg) => ...)`, a bad change is undone (the option goes back to its value from before the call, and an unknown one is removed). In a callback you may also assign an array to `suppressContains`, `suppressMethodPrefixes` or `includeOnlyPrefixes`; it is turned into a Set.
 
@@ -247,7 +287,7 @@ Neither limit is a hard cap. These are never deleted:
 - Any run with a file modified in the last `recentRunMinutes` (default 60; env `VOID_LOG_RECENT_RUN_MINUTES`). Another runner or CI shard writing to the same log folder at the same time may still be using it. Set it to `0` to protect only the current run, for example when nothing else ever writes to the folder.
 - Anything, in a Playwright worker without a shared run id (`initRun()` was not called). Each worker would see its siblings' live files as an older run, so retention is off in that worker and it prints a warning instead.
 
-Cleanup runs once per process, per kind, right after the first write, and is best effort: a failure never reaches your test. Only files named like this logger's output (`PT-`, `DT-`, `FT-`, `JL-`, or the pre-0.5.0 `<kind>-` names, ending `.log` / `.jsonl`) are touched, so other files in the log folder are safe.
+Cleanup runs once per process, per kind, right after the first write, and is best effort: a failure never reaches your test. It looks only in the kind's folder from `folders`, in every date folder. Only files named like this logger's output (`PT-`, `DT-`, `FT-`, `JL-`, or the pre-0.5.0 `<kind>-` names, ending `.log` / `.jsonl`) are touched, so other files in the log folder are safe.
 
 ### Redaction: redactKeys, redactText
 

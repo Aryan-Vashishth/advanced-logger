@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripAnsi } from './ansi';
 import { maskText } from './redact';
-import { type LogConfig, LINE_BREAKS, LINE_BREAKS_NO_G, getRun, levelEnabled, runIdMissing, workerLabel } from './config';
+import { DEFAULT_FOLDERS, type FileFolders, type LogConfig, LINE_BREAKS, LINE_BREAKS_NO_G, getRun, levelEnabled, runIdMissing, workerLabel } from './config';
 import { CALLER_FG, type LevelName, type LogIntent, THEME_RESET } from './theme';
 
 /** One log call. Sinks render it however they need. */
@@ -177,8 +177,30 @@ function warnIfRunIdMissing(): void {
  */
 type PruneKind = FileKind | 'jsonl' | 'table-csv' | 'table-json';
 
+/** Which `folders` entry each kind of file is written to. */
+const FOLDER_OF: Record<PruneKind, keyof FileFolders> = {
+  'debug-trace': 'debugTrace',
+  'partial-trace': 'partialTrace',
+  'full-trace': 'fullTrace',
+  jsonl: 'jsonl',
+  'table-csv': 'tables',
+  'table-json': 'tables',
+};
+
+/** A kind's folder under <logDir>/<date>/, as path parts: its `folders` entry, with {ext} filled in for tables. */
+function folderParts(cfg: LogConfig, kind: PruneKind): string[] {
+  const entry = FOLDER_OF[kind];
+  const folder = cfg.folders?.[entry] ?? DEFAULT_FOLDERS[entry];
+  const ext = kind === 'table-csv' ? 'csv' : 'json';
+  return folder
+    .split('{ext}')
+    .join(ext)
+    .split(/[\\/]+/)
+    .filter((part) => part !== '' && part !== '.');
+}
+
 interface PruneSpec {
-  /** Folder under <logDir>/<date>/. */
+  /** Folder under <logDir>/<date>/: the kind's `folders` entry. */
   dir: string[];
   /** Names this logger wrote; nothing else is touched. */
   own: RegExp;
@@ -193,11 +215,11 @@ interface PruneSpec {
   byFileCount: boolean;
 }
 
-function pruneSpec(kind: PruneKind): PruneSpec {
+function pruneSpec(cfg: LogConfig, kind: PruneKind): PruneSpec {
   if (kind === 'table-csv' || kind === 'table-json') {
     const ext = kind === 'table-csv' ? 'csv' : 'json';
     return {
-      dir: ['attachments', ext],
+      dir: folderParts(cfg, kind),
       // <runId>-<worker>/<NNN>-<heading>.<ext>
       own: new RegExp(`^\\d{3,}-.+\\.${ext}$`),
       run: /^(.+)-(?:main|w\d+)$/,
@@ -208,7 +230,7 @@ function pruneSpec(kind: PruneKind): PruneSpec {
   // <prefix>-<runId>-<worker>.<ext>; names before 0.5.0 used the whole kind (`full-trace-...`) and are still pruned.
   const prefix = `(?:${FILE_PREFIX[kind]}|${kind})`;
   return {
-    dir: [kind],
+    dir: folderParts(cfg, kind),
     own: new RegExp(`^${prefix}-.+\\.(log|jsonl)$`),
     run: new RegExp(`^${prefix}-(.+)-(?:main|w\\d+)\\.(?:log|jsonl)$`),
     perWorkerFolders: false,
@@ -240,12 +262,13 @@ function listKind(dir: string, spec: PruneSpec): Array<{ file: string; runName: 
 }
 
 function pruneOnce(cfg: LogConfig, kind: PruneKind): void {
-  const spec = pruneSpec(kind);
+  const spec = pruneSpec(cfg, kind);
   const maxFiles = spec.byFileCount && cfg.maxLogFiles != null && cfg.maxLogFiles > 0 ? cfg.maxLogFiles : null;
   const maxRuns = cfg.maxRuns != null && cfg.maxRuns > 0 ? cfg.maxRuns : null;
   if (maxFiles == null && maxRuns == null) return;
   if (runIdMissing()) return;
-  const key = `${path.resolve(cfg.logDir)}|${kind}`;
+  // Per folder too: a process that changes `folders` prunes the new folder on its next write.
+  const key = `${path.resolve(cfg.logDir)}|${kind}|${spec.dir.join('/')}`;
   if (PRUNED.has(key)) return;
   PRUNED.add(key);
   try {
@@ -318,7 +341,7 @@ export function traceFilePath(cfg: LogConfig, kind: FileKind | 'jsonl', ext = 'l
   warnIfRunIdMissing();
   const { runId, runDate } = getRun();
   const w = workerLabel();
-  return path.join(cfg.logDir, runDate, kind, `${FILE_PREFIX[kind]}-${runId}-${w}.${ext}`);
+  return path.join(cfg.logDir, runDate, ...folderParts(cfg, kind), `${FILE_PREFIX[kind]}-${runId}-${w}.${ext}`);
 }
 
 // -- Table attachments (CSV + JSON, files.tables) -----------------------------
@@ -356,9 +379,15 @@ export function nextTableFile(cfg: LogConfig, heading: string): string | undefin
   return name;
 }
 
-/** <logDir>/<runDate>/attachments/<csv|json>/<runId>-<worker>/<NNN>-<heading>.<csv|json> */
+/** A table attachment's path under the date folder, with forward slashes: what the TABLE FILES line shows. */
+export function tableFileLink(cfg: LogConfig, ext: 'csv' | 'json', file: string): string {
+  return [...folderParts(cfg, ext === 'csv' ? 'table-csv' : 'table-json'), file].join('/') + `.${ext}`;
+}
+
+/** <logDir>/<runDate>/<folders.tables, default attachments/<csv|json>>/<runId>-<worker>/<NNN>-<heading>.<csv|json> */
 export function tableFilePath(cfg: LogConfig, ext: 'csv' | 'json', file: string): string {
-  return path.join(cfg.logDir, getRun().runDate, 'attachments', ext, ...file.split('/')) + `.${ext}`;
+  const folder = folderParts(cfg, ext === 'csv' ? 'table-csv' : 'table-json');
+  return path.join(cfg.logDir, getRun().runDate, ...folder, ...file.split('/')) + `.${ext}`;
 }
 
 /** JSON.stringify replacer for values JSON drops or garbles: Map, Set, bigint, Error. */

@@ -1,7 +1,7 @@
 import { BOLD, RESET } from './ansi';
 import { config, truncateCell, warnOnce } from './config';
 import { dispatch, themed } from './core';
-import { type TableData, nextTableFile } from './sinks';
+import { type TableData, nextTableFile, tableFileLink } from './sinks';
 import { type LevelName, type LogAction, LogIntent, TABLE_COLUMNS_FG, TABLE_TITLE_FG } from './theme';
 
 export type Fields = Map<string, unknown> | Record<string, unknown>;
@@ -353,7 +353,7 @@ export class LogActions {
     dispatch(this.level, null, color, 'TABLE', '\n' + out.join('\n') + rst, table);
     if (file !== undefined) {
       // Links the table in the traces to its files. DEBUG, so the console shows it only at level debug.
-      const where = `attachments/csv/${file}.csv | attachments/json/${file}.json`;
+      const where = `${tableFileLink(cfg, 'csv', file)} | ${tableFileLink(cfg, 'json', file)}`;
       dispatch('DEBUG', LogIntent.DATA, themed('DEBUG', LogIntent.DATA, 'table'), 'TABLE FILES', where);
     }
   }

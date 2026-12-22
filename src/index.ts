@@ -31,7 +31,7 @@ export {
   disableTableCellLimit,
   detectAnsiSupport,
 } from './config';
-export type { LogConfig, LogConfigPatch, RootLevel, AttachPolicy, FileToggles } from './config';
+export type { LogConfig, LogConfigPatch, RootLevel, AttachPolicy, FileToggles, FileFolders } from './config';
 export { LogIntent, ACTION_FG, TABLE_TITLE_FG, TABLE_COLUMNS_FG } from './theme';
 export type { LevelName, LogAction } from './theme';
 export { stripAnsi, fgFromStyle } from './ansi';

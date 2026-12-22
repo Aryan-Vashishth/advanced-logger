@@ -124,6 +124,7 @@ export const KEYS: Record<keyof LogConfigPatch, [check: (v: unknown) => boolean,
   projectRoots: [strArr, 'an array of strings'],
   console: [bool, 'a boolean'],
   files: [isPlainObject, 'an object'],
+  folders: [isPlainObject, 'an object'],
   logDir: [str, 'a string'],
   githubAnnotations: [bool, 'a boolean'],
   redactKeys: [strArr, 'an array of strings'],
@@ -133,13 +134,31 @@ export const KEYS: Record<keyof LogConfigPatch, [check: (v: unknown) => boolean,
 /** The entries `files` may have. */
 export const FILE_KEYS = ['debugTrace', 'partialTrace', 'fullTrace', 'jsonl', 'tables'];
 
+/** The entries `folders` may have: the same kinds as `files`. */
+export const FOLDER_KEYS = FILE_KEYS;
+
+/**
+ * Why a `folders` entry is not usable, or undefined when it is: a folder under <logDir>/<date>/, so not empty, not
+ * absolute, no `..` part, and no placeholder but `{ext}` (tables only).
+ */
+export function folderProblem(entry: string, v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.trim() === '') return 'a non-empty string';
+  if (path.isAbsolute(v) || /^[a-zA-Z]:/.test(v) || /^[\\/]/.test(v)) return 'a folder under the date folder, not an absolute path';
+  if (v.split(/[\\/]+/).includes('..')) return "a folder under the date folder, without '..'";
+  const placeholders = v.match(/\{[^}]*\}|[{}]/g) ?? [];
+  const allowed = entry === 'tables' ? ['{ext}'] : [];
+  const bad = placeholders.find((p) => !allowed.includes(p));
+  if (bad !== undefined) return entry === 'tables' ? `a folder whose only placeholder is {ext} (got ${bad})` : `a folder without placeholders (got ${bad})`;
+  return undefined;
+}
+
 /**
  * Check a patch against KEYS. Every unknown key or wrong-typed value becomes a message naming `where`, and is left
  * out of the returned patch; undefined values are dropped. Shared by config files (which throw on the first problem)
  * and configure() (which warns and carries on).
  */
 export interface PatchProblem {
-  /** The offending option: 'level', or 'files.jsonl' for a files entry. */
+  /** The offending option: 'level', or 'files.jsonl' / 'folders.tables' for an entry of a nested option. */
   key: string;
   message: string;
 }
@@ -169,6 +188,24 @@ export function checkPatch(value: Record<string, unknown>, where: string): { pat
         files[fk] = fv;
       }
       out[key] = files;
+      continue;
+    }
+    if (key === 'folders') {
+      const folders: Record<string, unknown> = {};
+      for (const [fk, fv] of Object.entries(v as Record<string, unknown>)) {
+        if (fv === undefined) continue;
+        if (!FOLDER_KEYS.includes(fk)) {
+          problems.push({ key: `folders.${fk}`, message: `[advanced-logger] ${where} has an unknown option 'folders.${fk}'. Valid entries: ${FOLDER_KEYS.join(', ')}.` });
+          continue;
+        }
+        const problem = folderProblem(fk, fv);
+        if (problem !== undefined) {
+          problems.push({ key: `folders.${fk}`, message: `[advanced-logger] ${where}: option 'folders.${fk}' must be ${problem} (got ${describe(fv)}).` });
+          continue;
+        }
+        folders[fk] = fv;
+      }
+      out[key] = folders;
       continue;
     }
     out[key] = v;

@@ -2,6 +2,19 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
+## [Unreleased]
+
+Adds `folders`: where each kind of file goes. The defaults are the layout of every earlier release, so output is unchanged unless you set it.
+
+### Added
+
+- **`folders` option**: a folder under `<logDir>/<date>/` for each of `debugTrace`, `partialTrace`, `fullTrace`, `jsonl` and `tables` (defaults `debug-trace`, `partial-trace`, `full-trace`, `jsonl`, `attachments/{ext}`, where `{ext}` becomes csv or json). A folder may have several levels; an absolute path, a `..` part or any other placeholder is refused like other invalid options. `init` lists it with the advanced options. The type `FileFolders` is exported.
+- Retention looks only in a program's own folders, so two programs sharing a `logDir` (a test suite and a script, say) can keep different numbers of runs without deleting each other's files.
+
+### Changed
+
+- The `TABLE FILES` line names the attachments where `folders.tables` puts them.
+
 ## [0.6.0] - 2026-10-23
 
 Adds the `advanced-logger` command: a config file template, config backups and restore.

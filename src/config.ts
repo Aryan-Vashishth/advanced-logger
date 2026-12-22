@@ -15,10 +15,41 @@ export interface FileToggles {
   jsonl: boolean;
   /**
    * For every rendered table, a CSV and a JSON copy at <logDir>/<date>/attachments/{csv,json}/<runId>-<worker>/
-   * <NNN>-<title>.{csv,json}: one folder per parent log. Full cell values (no tableCellLimit), redacted like the console.
+   * <NNN>-<title>.{csv,json} (the folder is `folders.tables`): one folder per parent log. Full cell values (no
+   * tableCellLimit), redacted like the console.
    */
   tables: boolean;
 }
+
+/**
+ * Where each kind of file goes, as a folder under <logDir>/<date>/. A folder may have several levels (`a/b`); it must
+ * stay inside the date folder (no absolute path, no `..`). Retention only looks in these folders, so two programs
+ * that share a logDir but write to different folders never delete each other's files.
+ */
+export interface FileFolders {
+  /** debug-trace files. Default 'debug-trace'. */
+  debugTrace: string;
+  /** partial-trace files. Default 'partial-trace'. */
+  partialTrace: string;
+  /** full-trace files. Default 'full-trace'. */
+  fullTrace: string;
+  /** jsonl files. Default 'jsonl'. */
+  jsonl: string;
+  /**
+   * Table attachments; `{ext}` becomes csv or json. Each parent log still gets its own `<runId>-<worker>` folder
+   * inside. Default 'attachments/{ext}'.
+   */
+  tables: string;
+}
+
+/** The built-in folders: the layout every release before `folders` wrote. */
+export const DEFAULT_FOLDERS: Readonly<FileFolders> = {
+  debugTrace: 'debug-trace',
+  partialTrace: 'partial-trace',
+  fullTrace: 'full-trace',
+  jsonl: 'jsonl',
+  tables: 'attachments/{ext}',
+};
 
 export interface LogConfig {
   /** Root threshold for console + partial-trace. Debug/full traces always capture everything. */
@@ -70,6 +101,8 @@ export interface LogConfig {
   projectRoots: string[];
   console: boolean;
   files: FileToggles;
+  /** Where each kind of file goes under <logDir>/<date>/. */
+  folders: FileFolders;
   logDir: string;
   /** Emit ::error:: / ::warning:: workflow commands when running under GitHub Actions. */
   githubAnnotations: boolean;
@@ -153,6 +186,7 @@ function builtinDefaults(env: NodeJS.ProcessEnv): LogConfig {
       jsonl: false,
       tables: true,
     },
+    folders: { ...DEFAULT_FOLDERS },
     logDir: './logs',
     githubAnnotations: env.GITHUB_ACTIONS === 'true',
     redactKeys: ['password', 'passwd', 'secret', 'token', 'authorization', 'apikey', 'api_key'],
@@ -195,6 +229,7 @@ function cloneConfig(c: LogConfig): LogConfig {
   return {
     ...c,
     files: { ...c.files },
+    folders: { ...c.folders },
     suppressContains: new Set(c.suppressContains),
     suppressMethodPrefixes: new Set(c.suppressMethodPrefixes),
     includeOnlyPrefixes: new Set(c.includeOnlyPrefixes),
@@ -236,18 +271,20 @@ function build(env: NodeJS.ProcessEnv = process.env): LogConfig {
 export const config = (): LogConfig => CURRENT ?? build();
 
 export type LogConfigPatch = Partial<
-  Omit<LogConfig, 'files' | 'suppressContains' | 'suppressMethodPrefixes' | 'includeOnlyPrefixes'>
+  Omit<LogConfig, 'files' | 'folders' | 'suppressContains' | 'suppressMethodPrefixes' | 'includeOnlyPrefixes'>
 > & {
   files?: Partial<FileToggles>;
+  folders?: Partial<FileFolders>;
   suppressContains?: Iterable<string>;
   suppressMethodPrefixes?: Iterable<string>;
   includeOnlyPrefixes?: Iterable<string>;
 };
 
 function applyPatch(target: LogConfig, patch: LogConfigPatch): void {
-  const { files, suppressContains, suppressMethodPrefixes, includeOnlyPrefixes, ...rest } = patch;
+  const { files, folders, suppressContains, suppressMethodPrefixes, includeOnlyPrefixes, ...rest } = patch;
   Object.assign(target, rest);
   if (files) Object.assign(target.files, files);
+  if (folders) Object.assign(target.folders, folders);
   if (suppressContains) target.suppressContains = new Set(suppressContains);
   if (suppressMethodPrefixes) target.suppressMethodPrefixes = new Set(suppressMethodPrefixes);
   if (includeOnlyPrefixes) target.includeOnlyPrefixes = new Set(includeOnlyPrefixes);
@@ -295,9 +332,11 @@ function checkLive(cur: LogConfig, before: LogConfig): void {
     const [top, sub] = p.key.split('.') as [string, string | undefined];
     const prev = before as unknown as Record<string, unknown>;
     if (sub !== undefined) {
-      const files = cur.files as unknown as Record<string, unknown>;
-      if (sub in before.files) files[sub] = (before.files as unknown as Record<string, unknown>)[sub];
-      else delete files[sub];
+      // An entry of a nested option (files.jsonl, folders.tables): put back that entry only.
+      const group = live[top] as Record<string, unknown>;
+      const prevGroup = prev[top] as Record<string, unknown>;
+      if (sub in prevGroup) group[sub] = prevGroup[sub];
+      else delete group[sub];
     } else if (top in prev) {
       live[top] = prev[top];
     } else {

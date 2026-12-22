@@ -57,6 +57,7 @@ export const OPTIONS: Option[] = [
   { key: 'includeOnlyPrefixes', type: 'string[], empty to keep all', value: [], advanced: true, about: 'When set, only frames from these paths or classes are kept.' },
   { key: 'projectRoots', type: 'string[]', raw: '[process.cwd()]', advanced: true, about: 'Frames under these folders form the [CHAIN] in full-trace.' },
   { key: 'githubAnnotations', type: 'boolean', value: false, detected: 'true under GitHub Actions, else false', advanced: true, about: 'Also print ::error:: / ::warning:: lines for GitHub.' },
+  { key: 'folders', type: 'folder names under <logDir>/<date>/, {ext} = csv or json in tables', value: { debugTrace: 'debug-trace', partialTrace: 'partial-trace', fullTrace: 'full-trace', jsonl: 'jsonl', tables: 'attachments/{ext}' }, advanced: true, about: 'Where each kind of file goes. Retention looks only in these folders.' },
 ];
 
 /** Entries of `files`, in template order. Always written as values: they are common, and none is detected. */
