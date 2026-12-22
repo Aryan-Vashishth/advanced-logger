@@ -15,7 +15,7 @@ npm install @void.01/advanced-logger
 Pin an exact version if you want reproducible installs:
 
 ```bash
-npm install @void.01/advanced-logger@0.6.0
+npm install @void.01/advanced-logger@0.6.1
 ```
 
 Requirements:
