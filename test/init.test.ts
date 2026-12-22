@@ -123,6 +123,16 @@ describe('addMissing', () => {
     expect(r.added).toHaveLength(OPTIONS.length - 4);
   });
 
+  it('foldersEntries_doNotCountAsFilesEntries', () => {
+    const src = "export default {\n  files: { jsonl: true },\n  folders: { debugTrace: 'd', tables: 'attachments/{ext}/test' },\n};\n";
+    const r = addMissing(src);
+    expect(r.added).toEqual(expect.arrayContaining(['files.debugTrace', 'files.partialTrace', 'files.fullTrace', 'files.tables']));
+    expect(r.added).not.toContain('files.jsonl');
+    const value = expectValid(r.text);
+    expect(value.files).toEqual({ debugTrace: true, partialTrace: true, fullTrace: true, jsonl: true, tables: true });
+    expect(value.folders).toEqual({ debugTrace: 'd', tables: 'attachments/{ext}/test' });
+  });
+
   it('runTwice_secondRunAddsNothing', () => {
     const once = addMissing(VARTOPIA);
     expect(addMissing(once.text)).toEqual({ text: once.text, added: [], commentedOnly: false });

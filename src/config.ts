@@ -24,7 +24,9 @@ export interface FileToggles {
 /**
  * Where each kind of file goes, as a folder under <logDir>/<date>/. A folder may have several levels (`a/b`); it must
  * stay inside the date folder (no absolute path, no `..`). Retention only looks in these folders, so two programs
- * that share a logDir but write to different folders never delete each other's files.
+ * that share a logDir but write to different folders never delete each other's files. "Different" means different on
+ * disk once {ext} is filled in: names that differ only in letter case are one folder on Windows and macOS, and a
+ * tables folder of 'attachments/csv' is the csv folder of a program using the default 'attachments/{ext}'.
  */
 export interface FileFolders {
   /** debug-trace files. Default 'debug-trace'. */
@@ -321,6 +323,7 @@ export function configure(patch: LogConfigPatch | ((cfg: LogConfig) => void)): L
 }
 
 const SET_KEYS = ['suppressContains', 'suppressMethodPrefixes', 'includeOnlyPrefixes'] as const;
+const NESTED_KEYS = ['files', 'folders'] as const;
 
 /** After a configure() callback: warn about and undo each invalid change, so the live config stays well-formed. */
 function checkLive(cur: LogConfig, before: LogConfig): void {
@@ -341,6 +344,14 @@ function checkLive(cur: LogConfig, before: LogConfig): void {
       live[top] = prev[top];
     } else {
       delete live[top];
+    }
+  }
+  // A nested option removed outright (delete c.folders) passes checkPatch, which drops undefined values; put it back
+  // so a later configure({ folders: ... }) has an object to merge into.
+  for (const k of NESTED_KEYS) {
+    if (live[k] === undefined) {
+      warnOnce(`[advanced-logger] configure() callback: option '${k}' cannot be removed. Reverted.`);
+      live[k] = (before as unknown as Record<string, unknown>)[k];
     }
   }
 }

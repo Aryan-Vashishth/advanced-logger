@@ -125,6 +125,34 @@ export function template(pkg: string): string {
 /** The key appears as a property (or a commented-out one): at a line start, or after `{` or `,`. */
 const mentions = (text: string, key: string): boolean => new RegExp(`(^|[{,])\\s*(?://\\s*)?['"]?${key}['"]?\\s*:`, 'm').test(text);
 
+/** The text of an object from just after its `{` (at `from`) to its matching `}`, skipping strings and comments. */
+function objectBody(text: string, from: number): string {
+  let depth = 1;
+  let quote: string | null = null;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]!;
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+    } else if (c === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      if (end < 0) break;
+      i = end;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}' && --depth === 0) {
+      return text.slice(from, i);
+    }
+  }
+  return text.slice(from);
+}
+
 /** A line up to its `//` comment, ignoring `//` inside quotes (URLs in strings). */
 function codeOf(line: string): string {
   let quote: string | null = null;
@@ -186,7 +214,9 @@ export function addMissing(source: string): MergeResult {
 function addMissingLf(text: string): MergeResult {
   const missingTop = OPTIONS.filter((o) => !mentions(text, o.key));
   const filesAt = /files\s*:\s*\{/.exec(text);
-  const missingFiles = filesAt ? FILE_OPTIONS.filter((o) => !mentions(text, o.key)) : [];
+  // Only inside the files object: folders uses the same entry names.
+  const filesBody = filesAt ? objectBody(text, filesAt.index + filesAt[0].length) : '';
+  const missingFiles = filesAt ? FILE_OPTIONS.filter((o) => !mentions(filesBody, o.key)) : [];
   const added = [...missingTop.map((o) => o.key), ...missingFiles.map((o) => `files.${o.key}`)];
   if (added.length === 0) return { text, added, commentedOnly: false };
 

@@ -8,8 +8,8 @@ Adds `folders`: where each kind of file goes. The defaults are the layout of eve
 
 ### Added
 
-- **`folders` option**: a folder under `<logDir>/<date>/` for each of `debugTrace`, `partialTrace`, `fullTrace`, `jsonl` and `tables` (defaults `debug-trace`, `partial-trace`, `full-trace`, `jsonl`, `attachments/{ext}`, where `{ext}` becomes csv or json). A folder may have several levels; an absolute path, a `..` part or any other placeholder is refused like other invalid options. `init` lists it with the advanced options. The type `FileFolders` is exported.
-- Retention looks only in a program's own folders, so two programs sharing a `logDir` (a test suite and a script, say) can keep different numbers of runs without deleting each other's files.
+- **`folders` option**: a folder under `<logDir>/<date>/` for each of `debugTrace`, `partialTrace`, `fullTrace`, `jsonl` and `tables` (defaults `debug-trace`, `partial-trace`, `full-trace`, `jsonl`, `attachments/{ext}`, where `{ext}` becomes csv or json). A folder may have several levels; an absolute path, a `..` part, any other placeholder, or a name a filesystem cannot create (control characters, `< > : " | ? *`, a trailing space or dot, Windows reserved names) is refused like other invalid options. `init` lists it with the advanced options. The type `FileFolders` is exported.
+- Retention looks only in a program's own folders, so two programs sharing a `logDir` (a test suite and a script, say) can keep different numbers of runs without deleting each other's files, as long as their folders differ on disk (not only in letter case, and not `attachments/csv` beside the default `attachments/{ext}`).
 
 ### Changed
 

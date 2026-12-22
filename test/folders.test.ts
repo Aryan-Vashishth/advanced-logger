@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeAllFiles, config, configure, info, resetConfig, tableFilePath, traceFilePath } from '../src';
 import { checkPatch, folderProblem } from '../src/configFile';
+import { DEFAULT_FOLDERS } from '../src/config';
 
 let tmp: string;
 let stderr: string[];
@@ -122,6 +123,17 @@ describe('folders: checks', () => {
     expect(folderProblem('jsonl', 3)).toBe('a non-empty string');
   });
 
+  it('folderProblem_refusesNamesAFilesystemCannotCreate', () => {
+    for (const ok of ['..trace', 'db.trace', 'a/./b', 'console', 'com', 'nul-x']) expect(folderProblem('partialTrace', ok), ok).toBeUndefined();
+    for (const bad of ['a\u0000b', 'a\tb', 'ab:c', 'a*b', 'a?b', 'a<b', 'a>b', 'a|b', 'a"b']) {
+      expect(folderProblem('partialTrace', bad), JSON.stringify(bad)).toMatch(/without control characters/);
+    }
+    for (const bad of ['a/ /b', '...', '.. ', 'trace.', 'trace ']) {
+      expect(folderProblem('partialTrace', bad), JSON.stringify(bad)).toMatch(/do not end in a space or a dot/);
+    }
+    for (const bad of ['CON', 'a/nul', 'Com1', 'lpt9.log', 'aux/x']) expect(folderProblem('partialTrace', bad), bad).toMatch(/Windows reserves/);
+  });
+
   it('checkPatch_keepsGoodEntries_namesEachBadOne', () => {
     const { patch, problems } = checkPatch({ folders: { partialTrace: 'db-trace', tables: '../x', nope: 'y', jsonl: undefined } }, 'test');
     expect(patch).toEqual({ folders: { partialTrace: 'db-trace' } });
@@ -146,6 +158,20 @@ describe('folders: checks', () => {
     expect(config().folders.tables).toBe('attachments/{ext}/db');
     expect(config().folders.debugTrace).toBe('debug-trace');
     expect(stderr.join('')).toMatch(/'folders\.debugTrace' .* Reverted\./);
+  });
+
+  it('configureCallback_thatRemovesFoldersOrFiles_isReverted_andALaterPatchStillApplies', () => {
+    configure((c) => {
+      delete (c as Partial<typeof c>).folders;
+      (c as { files?: unknown }).files = undefined;
+    });
+    expect(config().folders).toEqual(DEFAULT_FOLDERS);
+    expect(config().files.partialTrace).toBe(true);
+    expect(stderr.join('')).toMatch(/option 'folders' cannot be removed\. Reverted\./);
+    expect(stderr.join('')).toMatch(/option 'files' cannot be removed\. Reverted\./);
+    expect(() => configure({ folders: { tables: 'x/{ext}' }, files: { jsonl: true } })).not.toThrow();
+    expect(config().folders.tables).toBe('x/{ext}');
+    expect(config().files.jsonl).toBe(true);
   });
 
   it('aPartialPatch_keepsTheOtherFolders', () => {

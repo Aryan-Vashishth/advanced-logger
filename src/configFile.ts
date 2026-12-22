@@ -145,6 +145,11 @@ export function folderProblem(entry: string, v: unknown): string | undefined {
   if (typeof v !== 'string' || v.trim() === '') return 'a non-empty string';
   if (path.isAbsolute(v) || /^[a-zA-Z]:/.test(v) || /^[\\/]/.test(v)) return 'a folder under the date folder, not an absolute path';
   if (v.split(/[\\/]+/).includes('..')) return "a folder under the date folder, without '..'";
+  // Names no filesystem (or not Windows) can create, so every write would fail later instead of being refused here.
+  if (/[\u0000-\u001f<>:"|?*]/.test(v)) return 'a folder name without control characters or < > : " | ? *';
+  const parts = v.split(/[\\/]+/).filter((p) => p !== '' && p !== '.');
+  if (parts.some((p) => p.trim() === '' || /[ .]$/.test(p))) return 'a folder whose names do not end in a space or a dot';
+  if (parts.some((p) => /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p))) return 'a folder without names Windows reserves (CON, NUL, COM1, ...)';
   const placeholders = v.match(/\{[^}]*\}|[{}]/g) ?? [];
   const allowed = entry === 'tables' ? ['{ext}'] : [];
   const bad = placeholders.find((p) => !allowed.includes(p));

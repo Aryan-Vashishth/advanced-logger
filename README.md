@@ -157,7 +157,7 @@ folders: {
 }
 ```
 
-A folder may have several levels (`a/b`). It must stay inside the date folder: no absolute path and no `..`. `tables` takes one placeholder, `{ext}`; the trace folders take none. File names do not change (`PT-<runId>-<worker>.log`, and `<runId>-<worker>/<NNN>-<heading>.csv` for tables). The `TABLE FILES` line in the traces names the files where they are.
+A folder may have several levels (`a/b`). It must stay inside the date folder: no absolute path and no `..`. Names a filesystem cannot create are refused too: control characters, `< > : " | ? *`, a name ending in a space or a dot, and names Windows reserves (`CON`, `NUL`, `COM1`, ...). `tables` takes one placeholder, `{ext}`; the trace folders take none. File names do not change (`PT-<runId>-<worker>.log`, and `<runId>-<worker>/<NNN>-<heading>.csv` for tables). The `TABLE FILES` line in the traces names the files where they are.
 
 Two programs can share one `logDir` and keep their files apart. For example, a test suite and a database console:
 
@@ -181,7 +181,7 @@ logs/2026-12-22/
   attachments/json/test/...  attachments/json/db/...
 ```
 
-Retention (`maxRuns`, `maxLogFiles`) looks only in a program's own folders, so each program keeps its own number of runs and never deletes the other's files.
+Retention (`maxRuns`, `maxLogFiles`) looks only in a program's own folders, so each program keeps its own number of runs and never deletes the other's files. The folders must differ on disk once `{ext}` is filled in: names that differ only in letter case are one folder on Windows and macOS, and `tables: 'attachments/csv'` is the csv folder of a program using the default `attachments/{ext}`.
 
 ### Table attachments: CSV and JSON copies of every table
 
