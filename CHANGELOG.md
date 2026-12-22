@@ -8,7 +8,7 @@ Table rows stay aligned when a cell holds a tab.
 
 ### Fixed
 
-- A tab or other control character in a table cell or header shows as one space on the console and in the traces, as a line break already did, so its row no longer drifts out of line in an editor. The CSV and JSON files keep the value as it was.
+- A tab in a table cell or header shows as one space on the console and in the traces, as a line break already did, so its row no longer drifts out of line in an editor. Color codes and other control characters in a cell are left out there, so a colored value shows as plain text and a value with a control character inside is still masked whole. The CSV and JSON files keep the value as it was.
 
 ## [0.6.2] - 2026-12-22
 

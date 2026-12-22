@@ -429,13 +429,17 @@ export const LINE_BREAKS_NO_G = new RegExp(BREAK_SOURCE);
 
 // -- Cell truncation ---------------------------------------------------------
 
-/** Tabs and other control characters: an editor draws a tab wider than one column, which pushes a row out of line. */
-const CELL_CONTROLS = /[\u0000-\u001f\u007f]/g;
+/** An ANSI escape sequence (a color, say), removed whole so no '[31m' is left behind as text. */
+const CELL_ESCAPES = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+/** Control characters other than tab: they take no column but can shift one, so they are dropped. */
+const CELL_CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
 
 export function truncateCell(s: unknown): string {
   if (s == null) return '';
-  // Line breaks first, so \r\n becomes one space; then any control left (a tab, say) becomes one space too.
-  const str = String(s).replace(LINE_BREAKS, ' ').replace(CELL_CONTROLS, ' ');
+  // Line breaks first, so \r\n becomes one space. An editor draws a tab wider than one column, so it becomes one
+  // space too (it already ended a masked value, as a space does). Escapes and other controls are dropped, not
+  // spaced, so a value with one inside stays one word for redactText.
+  const str = String(s).replace(LINE_BREAKS, ' ').replace(CELL_ESCAPES, '').replace(/\t/g, ' ').replace(CELL_CONTROLS, '');
   const cfg = config();
   if (!cfg.tableCellLimitEnabled || str.length <= cfg.tableCellLimit) return str;
   return str.slice(0, Math.max(1, cfg.tableCellLimit - 3)) + '...';
