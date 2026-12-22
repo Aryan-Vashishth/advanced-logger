@@ -122,6 +122,12 @@ describe('table attachments: where and what', () => {
     expect(typeof doc.time).toBe('string');
   });
 
+  it('aTabInACell_isKeptInTheFiles_onlyTheConsoleShowsASpace', () => {
+    info.table([{ a: 'x\ty' }], 'T');
+    expect(lastCsv()).toBe('\uFEFFa\r\nx\ty\r\n');
+    expect(lastJson().rows).toEqual([{ a: 'x\ty' }]);
+  });
+
   it('csv_headerThenRows_missingCellsBlank', () => {
     info.table([{ a: 1, b: 'x' }, { a: 2 }], 'T');
     expect(lastCsv()).toBe('﻿a,b\r\n1,x\r\n2,\r\n');

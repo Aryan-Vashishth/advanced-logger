@@ -429,9 +429,13 @@ export const LINE_BREAKS_NO_G = new RegExp(BREAK_SOURCE);
 
 // -- Cell truncation ---------------------------------------------------------
 
+/** Tabs and other control characters: an editor draws a tab wider than one column, which pushes a row out of line. */
+const CELL_CONTROLS = /[\u0000-\u001f\u007f]/g;
+
 export function truncateCell(s: unknown): string {
   if (s == null) return '';
-  const str = String(s).replace(LINE_BREAKS, ' ');
+  // Line breaks first, so \r\n becomes one space; then any control left (a tab, say) becomes one space too.
+  const str = String(s).replace(LINE_BREAKS, ' ').replace(CELL_CONTROLS, ' ');
   const cfg = config();
   if (!cfg.tableCellLimitEnabled || str.length <= cfg.tableCellLimit) return str;
   return str.slice(0, Math.max(1, cfg.tableCellLimit - 3)) + '...';

@@ -2,6 +2,12 @@
 
 All notable changes to `@void.01/advanced-logger`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). While the version is below 1.0.0, a minor release may add options but keeps existing defaults and output unchanged unless noted.
 
+## [Unreleased]
+
+### Fixed
+
+- A tab or other control character in a table cell or header shows as one space on the console and in the traces, as a line break already did, so its row no longer drifts out of line in an editor. The CSV and JSON files keep the value as it was.
+
 ## [0.6.2] - 2026-12-22
 
 A table can carry facts of its own into its JSON file, and tells you where its files went.

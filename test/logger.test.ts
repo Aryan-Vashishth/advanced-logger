@@ -175,6 +175,20 @@ describe('structured output', () => {
     ]);
   });
 
+  it('table_tabsAndControlCharacters_becomeOneSpace_soEveryRowStaysAligned', () => {
+    info.table(
+      [
+        { 'A\tB': 'x\ty', C: 'esc\u001b[31m' },
+        { 'A\tB': '\u0000nul\u007f', C: 'two\t\ttabs' },
+      ],
+      'T',
+    );
+    const body = lines().slice(1).map((l) => l.replace(/^TS │ TABLE │ /, ''));
+    expect(body.join('')).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(new Set(body.map((l) => l.length)).size).toBe(1);
+    expect(body.slice(3, 7)).toEqual(['| A B   | C         |', '+-------+-----------+', '| x y   | esc [31m  |', '|  nul  | two  tabs |']);
+  });
+
   it('table_cellLimit_truncatesWithEllipsis', () => {
     configure({ tableCellLimitEnabled: true, tableCellLimit: 8 });
     info.table({ K: 'abcdefghijklmnop' }, 'T');
